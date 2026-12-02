@@ -308,6 +308,16 @@ const truth = (page) => page.evaluate(() => {
     eq("F3 · the clicks and impressions totals are the fixture's sums", [h0.charts[0].v, h0.charts[1].v], [fmt(TH.clicks), fmt(TH.imp)]);
     ok("F4 · bars for the days with impressions, a drawn position line, one point per day", h0.charts[1].bars === TH.n && h0.charts[2].line > 20 && h0.n >= TH.n, JSON.stringify(h0));
     ok("F5 · one y-scale per chart: no svg carries two series", await pf.evaluate(() => [...document.querySelectorAll(".seo-svg")].every((s) => !(s.querySelector(".seo-bar") && s.querySelector(".seo-line")))));
+    // R141: each plot carries its own scale — two dashed rules, the top one labelled with the plot's largest value
+    const look = await pf.evaluate(() => [...document.querySelectorAll("#seo-charts .seo-chart")].map((c) => {
+      const ys = [...c.querySelectorAll(".seo-plot .seo-y")].map((y) => y.textContent.trim());
+      const note = c.querySelector(".seo-chart-s").textContent;
+      const svg = c.querySelector(".seo-svg").getBoundingClientRect(), y0 = c.querySelector(".seo-y").getBoundingClientRect();
+      const fill = c.querySelector(".seo-svg [fill^='url(#']"), id = fill ? fill.getAttribute("fill").slice(5, -1) : "";
+      return { m: c.dataset.metric, ys, note, rules: c.querySelectorAll(".seo-base[stroke-dasharray]").length, clear: y0.left >= svg.right - 0.5, grad: !!id && document.querySelectorAll("#" + id).length === 1 && getComputedStyle(fill).fill !== "none" };
+    }));
+    ok("F5a · every plot has two dashed rules and labels the top one with its largest value (best, for position)", look.length === 3 && look.every((c) => c.rules === 2 && c.ys.length === 2 && c.ys[0] && new RegExp("(most in a \\w+|best) " + c.ys[0].replace(".", "\\.") + "\\b").test(c.note)), JSON.stringify(look));
+    ok("F5b · the value labels sit in their own gutter, clear of the marks; each fill is a gradient defined once on the page", look.every((c) => c.clear && c.grad), JSON.stringify(look));
     await pf.click('[data-seo-range="28"]');
     await pf.waitForFunction(() => document.querySelector('[data-seo-range="28"].active'), null, { timeout: 5000 });
     const h28 = await snap();

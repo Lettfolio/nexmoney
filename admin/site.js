@@ -584,31 +584,53 @@ function seoRangeSummary(pts) {
   const pos = imp ? pts.reduce((n, p) => n + (p.position || 0) * p.impressions, 0) / imp : null;
   return { clicks: pts.reduce((n, p) => n + p.clicks, 0), impressions: imp, position: pos };
 }
+/* R141: the look. Each plot keeps 16 units of headroom so its top value can be labelled above the top rule;
+   the second rule sits at 58. Fills are gradients of the one series colour (currentColor) — depth, not a 3-D
+   projection, so heights still read true. Labels are HTML over the plot (the svg stretches). */
+const SEO_Y_TOP = 16, SEO_Y_MID = 58, SEO_Y_SPAN = 84;
+function seoPlot(svgBody, n, label, grad, top, mid) {
+  return `<div class="seo-plot"><svg class="seo-svg" viewBox="0 0 ${n} 100" preserveAspectRatio="none" role="img" aria-label="${esc(label)} over time">`
+    + `<defs>${grad}</defs>`
+    + `<line class="seo-base" stroke-dasharray="2 4" x1="0" x2="${n}" y1="${SEO_Y_TOP}" y2="${SEO_Y_TOP}"/><line class="seo-base" stroke-dasharray="2 4" x1="0" x2="${n}" y1="${SEO_Y_MID}" y2="${SEO_Y_MID}"/>`
+    + `<line class="seo-base" x1="0" x2="${n}" y1="100" y2="100"/>${svgBody}<line class="seo-cross" x1="-9" x2="-9" y1="0" y2="100"/></svg>`
+    + `<span class="seo-y">${esc(top)}</span><span class="seo-y seo-y-mid">${esc(mid)}</span></div>`;
+}
 function seoBarsSvg(pts, key, label) {
   const n = pts.length, max = Math.max(1, ...pts.map((p) => p[key]));
   const bars = pts.map((p, i) => {
     if (!p[key]) return "";
-    const h = Math.max(2, (p[key] / max) * 92);
-    return `<rect class="seo-bar" x="${(i + 0.12).toFixed(2)}" y="${(100 - h).toFixed(1)}" width="0.76" height="${h.toFixed(1)}"/>`;
+    const h = Math.max(2, (p[key] / max) * SEO_Y_SPAN);
+    return `<rect class="seo-bar" x="${(i + 0.12).toFixed(2)}" y="${(100 - h).toFixed(1)}" width="0.76" height="${(h + 3).toFixed(1)}" rx="0.09" ry="1.6"/>`;
   }).join("");
-  return `<svg class="seo-svg" viewBox="0 0 ${n} 100" preserveAspectRatio="none" role="img" aria-label="${esc(label)} over time">`
-    + `<line class="seo-base" x1="0" x2="${n}" y1="100" y2="100"/>${bars}<line class="seo-cross" x1="-9" x2="-9" y1="0" y2="100"/></svg>`;
+  const id = "seo-g-" + key;
+  const grad = `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0.55"/></linearGradient>`;
+  const mid = max * (100 - SEO_Y_MID) / SEO_Y_SPAN;
+  return seoPlot(`<g fill="url(#${id})">${bars}</g>`, n, label, grad, seoFmtInt(max), max >= 4 ? seoFmtInt(Math.round(mid)) : "");
 }
 /* Position: a better (lower) number sits higher, so the line climbs as the ranking improves. */
 function seoLineSvg(pts) {
   const n = pts.length, vals = pts.map((p) => p.position).filter((v) => v != null);
   const lo = vals.length ? Math.min(...vals) : 1, hi = vals.length ? Math.max(...vals) : 2, span = Math.max(1, hi - lo);
-  const y = (v) => 8 + ((v - lo) / span) * 84;
-  let d = "", open = false;
+  const y = (v) => SEO_Y_TOP + ((v - lo) / span) * (92 - SEO_Y_TOP);
+  let d = "", area = "", open = false, x0 = 0, x1 = 0;
+  const shut = () => { if (open) area += `L${x1.toFixed(2)} 100L${x0.toFixed(2)} 100Z`; };
   pts.forEach((p, i) => {
-    if (p.position == null) { open = false; return; }
+    if (p.position == null) { shut(); open = false; return; }
     const lone = !open && (i + 1 >= n || pts[i + 1].position == null);
-    if (lone) d += `M${(i + 0.2).toFixed(2)} ${y(p.position).toFixed(1)}L${(i + 0.8).toFixed(2)} ${y(p.position).toFixed(1)}`;
-    else d += `${open ? "L" : "M"}${(i + 0.5).toFixed(2)} ${y(p.position).toFixed(1)}`;
+    const yy = y(p.position).toFixed(1);
+    if (lone) d += `M${(i + 0.2).toFixed(2)} ${yy}L${(i + 0.8).toFixed(2)} ${yy}`;
+    else {
+      d += `${open ? "L" : "M"}${(i + 0.5).toFixed(2)} ${yy}`;
+      area += `${open ? "L" : "M"}${(i + 0.5).toFixed(2)} ${yy}`;
+      if (!open) x0 = i + 0.5;
+      x1 = i + 0.5;
+    }
     open = !lone;
   });
-  return `<svg class="seo-svg" viewBox="0 0 ${n} 100" preserveAspectRatio="none" role="img" aria-label="Average position over time">`
-    + `<line class="seo-base" x1="0" x2="${n}" y1="100" y2="100"/><path class="seo-line" d="${d}"/><line class="seo-cross" x1="-9" x2="-9" y1="0" y2="100"/></svg>`;
+  shut();
+  const grad = `<linearGradient id="seo-g-position" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="currentColor" stop-opacity="0.28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>`;
+  const mid = lo + span * (SEO_Y_MID - SEO_Y_TOP) / (92 - SEO_Y_TOP);
+  return seoPlot(`<path fill="url(#seo-g-position)" d="${area}"/><path class="seo-line" d="${d}"/>`, n, "Average position", grad, vals.length ? lo.toFixed(1) : "", vals.length && hi - lo >= 1 ? mid.toFixed(1) : "");
 }
 function seoChartBlock(metric, label, value, note, svg) {
   return `<div class="seo-chart" data-metric="${metric}"><div class="seo-chart-h"><span class="seo-chart-l">${esc(label)}</span><b class="seo-chart-v">${esc(value)}</b><span class="seo-chart-s">${esc(note)}</span></div>${svg}</div>`;
@@ -965,4 +987,4 @@ async function seoRunAudit() {
 /* R93 · F: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / site.js / app.js bumps the tag IN ALL EIGHT PLACES. */
 // @ts-ignore -- R94 · B4: window.__nxTag_* is the build-tag handshake; Window has no typing for it.
-window.__nxTag_site = "r140";   // bumped to r93 at the gate with the other seven
+window.__nxTag_site = "r141";   // bumped to r93 at the gate with the other seven
