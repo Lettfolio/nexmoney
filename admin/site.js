@@ -491,14 +491,17 @@ async function seoLoadLatest() {
   const day = d.data && d.data[0] && d.data[0].day;
   if (!day) return { day: null, rows: [], prev: [] };
   /* R100: the latest day, and the newest snapshot at least a week older — the "Change" columns compare the two. */
-  const [r, p] = await Promise.all([
+  /* R140: and each page's daily rows for the last fortnight — the 28-day totals cannot say whether an old
+     address is still being shown or stopped three weeks ago (seoModel keeps the newest seven days of them). */
+  const [r, p, w] = await Promise.all([
     seoQ().select("*").eq("day", day).in("kind", SEO_KINDS_DAY).limit(1000),
     seoQ().select("day,kind,page,data").in("kind", ["gsc", "gsc_query"]).lte("day", seoDayAdd(day, -7)).gte("day", seoDayAdd(day, -10)).order("day", { ascending: false }).limit(1000),
+    seoQ().select("day,page,data").eq("kind", "gsc_page_day").gte("day", seoDayAdd(day, -14)).order("day", { ascending: false }).limit(1000),
   ]);
   if (r.error) return { error: r.error };
   const prevAll = p.error ? [] : p.data || [];
   const prevDay = prevAll.length ? prevAll[0].day : null;
-  return { day, rows: r.data || [], prev: prevAll.filter((x) => x.day === prevDay) };
+  return { day, rows: r.data || [], prev: prevAll.filter((x) => x.day === prevDay), recent: w.error ? [] : w.data || [] };
 }
 /* One series at a time: the site, one page or one query, a row per date Search Console reported. */
 async function seoLoadSeries() {
@@ -508,8 +511,17 @@ async function seoLoadSeries() {
     .gte("day", seoDayAdd(last, -(v.range - 1))).order("day", { ascending: true }).limit(1000);
   v.series = r.error ? [] : r.data || [];
 }
-function seoModel(rows, prev) {
-  const m = { summary: null, audits: [], psi: {}, gsc: {}, queries: [], prevGsc: {}, prevQ: {}, hasPrev: !!(prev && prev.length) };
+const SEO_OLD_WEEK_MIN = 5;   // R140: an old address counts as "still listed" from this many impressions in the latest week
+function seoModel(rows, prev, recent) {
+  const m = { summary: null, audits: [], psi: {}, gsc: {}, queries: [], prevGsc: {}, prevQ: {}, hasPrev: !!(prev && prev.length), week: null, weekTo: null };
+  /* R140: impressions per page over the newest seven days Search Console has reported (it runs about three
+     days behind). null when there are no daily rows at all, and the rules then fall back to the 28-day totals. */
+  if (recent && recent.length) {
+    m.weekTo = recent.reduce((mx, x) => (String(x.day) > mx ? String(x.day) : mx), "");
+    const from = seoDayAdd(m.weekTo, -6);
+    m.week = {};
+    recent.forEach((x) => { if (String(x.day) >= from) { const k = seoPath(x.page); m.week[k] = (m.week[k] || 0) + (seoNum((x.data || {}).impressions) || 0); } });
+  }
   rows.forEach((r) => {
     const d = r.data || {};
     if (r.kind === "summary") m.summary = Object.assign({ created_at: r.created_at }, d);
@@ -655,8 +667,11 @@ function seoRecs(m) {
     const top = pages[0] && pages[0].page, onSite = top && audited.has(top);
     const target = seoPageFor(q.query, m);
     const add = (rank, label, cls, action) => out.push({ rank, label, cls, query: q.query, imp, fact: nums(q), action });
-    if (pages.length > 1 && imp >= 20 && (seoNum(pages[1].impressions) || 0) >= 0.3 * (seoNum(pages[0].impressions) || 0)) {
-      add(1, "Two pages competing", "amber", `${pages[0].page} and ${pages[1].page} both show for this. Pick one, and link the other to it using this phrase.`);
+    /* R140: only pages that exist today can compete. An old address showing beside the page it now redirects to
+       is one page seen twice while Google catches up, not two. */
+    const live = pages.filter((x) => audited.has(seoPath(x.page)));
+    if (live.length > 1 && imp >= 20 && (seoNum(live[1].impressions) || 0) >= 0.3 * (seoNum(live[0].impressions) || 0)) {
+      add(1, "Two pages competing", "amber", `${live[0].page} and ${live[1].page} both show for this. Pick one, and link the other to it using this phrase.`);
     } else if (pos <= 10 && imp >= 30 && ctr < (pos <= 3 ? 0.08 : 0.02)) {
       add(2, "Page one, few clicks", "blue", `${top || "The page"} is already on page one. Rewrite its title and description so the result earns the click.`);
     } else if (pos > 10 && pos <= 20 && imp >= 10) {
@@ -672,9 +687,13 @@ function seoRecs(m) {
   out.sort((a, b) => a.rank - b.rank || b.imp - a.imp);
   const recs = out.slice(0, 10);
   /* Old addresses Google still shows: worth a check that each redirects to the right page. */
-  Object.keys(m.gsc).filter((p) => !audited.has(p) && (seoNum(m.gsc[p].impressions) || 0) >= 20)
+  /* R140: "still" means shown in the latest week of daily figures, not merely somewhere in the 28 days. */
+  const wk = (p) => (m.week ? m.week[p] || 0 : null);
+  Object.keys(m.gsc).filter((p) => !audited.has(p) && (seoNum(m.gsc[p].impressions) || 0) >= 20 && (m.week ? wk(p) >= SEO_OLD_WEEK_MIN : true))
     .sort((a, b) => m.gsc[b].impressions - m.gsc[a].impressions).slice(0, 3)
-    .forEach((p) => recs.push({ rank: 4, label: "Old address", cls: "amber", page: p, fact: nums(m.gsc[p]), action: "Google still lists this old address. Check it redirects to the page that best answers the same search." }));
+    .forEach((p) => recs.push({ rank: 4, label: "Old address", cls: "amber", page: p,
+      fact: nums(m.gsc[p]) + (m.week ? ` · ${seoFmtInt(wk(p))} of them in the week to ${seoFmtDay(m.weekTo)}` : ""),
+      action: "Google still lists this old address. Check it redirects to the page that best answers the same search." }));
   return recs;
 }
 function seoRecsHtml(m) {
@@ -800,7 +819,7 @@ function seoPaint(root, res) {
     root.innerHTML = `<div class="seo-empty" id="seo-empty">${emptyState({ headline: "No audit yet." })}${seoRunBtnHtml()}</div>`;
     return;
   }
-  const m = seoView.model = seoModel(res.rows, res.prev);
+  const m = seoView.model = seoModel(res.rows, res.prev, res.recent);
   const s = m.summary || {};
   const when = s.ran_at || s.created_at || res.day;
   const dur = seoNum(s.duration_ms);
@@ -942,4 +961,4 @@ async function seoRunAudit() {
 /* R93 · F: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / site.js / app.js bumps the tag IN ALL EIGHT PLACES. */
 // @ts-ignore -- R94 · B4: window.__nxTag_* is the build-tag handshake; Window has no typing for it.
-window.__nxTag_site = "r138";   // bumped to r93 at the gate with the other seven
+window.__nxTag_site = "r140";   // bumped to r93 at the gate with the other seven
