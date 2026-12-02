@@ -369,6 +369,13 @@ const truth = (page) => page.evaluate(() => {
     ok("F20d · with no daily figures at all the rule falls back to the 28-day totals (both old addresses, no week named)", recsNoDaily.length === 2 && recsNoDaily.every((r) => !/in the week to/.test(r.f)), JSON.stringify(recsNoDaily));
     await pf.evaluate(() => { window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.concat(window.__r140Keep); });
     await repaint(pf);
+    // R140: a full read may have lost rows, and a lost row would hide an address that is still listed — so it is not trusted
+    await pf.evaluate(() => { const newest = window.__r140Keep.reduce((mx, r) => (String(r.day) > mx ? String(r.day) : mx), ""); window.__r140Pad = Array.from({ length: 1000 }, (_, i) => ({ id: "pad" + i, day: newest, kind: "gsc_page_day", page: "/pad/" + i, data: { clicks: 0, impressions: 1 } })); window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.concat(window.__r140Pad); });
+    await repaint(pf);
+    const recsFull = await pf.evaluate(() => [...document.querySelectorAll("#seo-recs .seo-rec")].filter((r) => r.querySelector(".badge").textContent.trim() === "Old address").map((r) => ({ q: r.querySelector(".seo-rec-q").textContent.trim(), f: r.querySelector(".seo-rec-h .u-muted").textContent.trim() })));
+    ok("F20e · a daily read that comes back full is not trusted: the 28-day rule applies and no address is hidden", recsFull.length === 2 && recsFull.every((r) => !/in the week to/.test(r.f)), JSON.stringify(recsFull));
+    await pf.evaluate(() => { const pad = new Set(window.__r140Pad.map((r) => r.id)); window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.filter((r) => !pad.has(r.id)); });
+    await repaint(pf);
     await pf.evaluate(() => { const s = window.__mock.db.seo_snapshots.filter((r) => r.kind === "summary").sort((x, y) => String(y.day).localeCompare(String(x.day)))[0]; s.data = Object.assign({}, s.data, { gsc_connected: false, gsc: null }); });
     await repaint(pf);
     ok("F21 · without Search Console there is no history panel and no recommendations", await pf.evaluate(() => !document.getElementById("seo-history") && !document.getElementById("seo-recs") && !!document.getElementById("seo-connect")));

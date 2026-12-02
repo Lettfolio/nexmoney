@@ -8,6 +8,8 @@ Daniel, 2 Dec: could the items on the SEO dashboard (old address, two pages comp
 
 **Nearly page one** is unchanged: those are real, and only new wording or time moves them.
 
+If that daily read ever comes back full (1,000 rows — today a fortnight is about 320) it is thrown away and the 28-day rule applies, so a lost row cannot hide an address that is still listed (raised by the Graphify review on the PR).
+
 `seoLoadLatest()` makes one more read (14 days of `gsc_page_day`, ≤1,000 rows); `seoModel(rows, prev, recent)` carries `week` / `weekTo`. No database change, public site untouched.
 
-**Tests:** `tests/r93_seo.js` F17 re-based, F20a–F20d new (69); `tests/r93_data.js` D1 / D4 / D20 fixture counts re-based (96). Locally: lint, type-check, smoke, 18 suites that read the changed files. Tag r138 → r140.
+**Tests:** `tests/r93_seo.js` F17 re-based, F20a–F20e new (70); `tests/r93_data.js` D1 / D4 / D20 fixture counts re-based (96). Locally: lint, type-check, smoke, 18 suites that read the changed files. Tag r138 → r140.

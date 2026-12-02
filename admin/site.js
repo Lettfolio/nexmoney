@@ -496,12 +496,12 @@ async function seoLoadLatest() {
   const [r, p, w] = await Promise.all([
     seoQ().select("*").eq("day", day).in("kind", SEO_KINDS_DAY).limit(1000),
     seoQ().select("day,kind,page,data").in("kind", ["gsc", "gsc_query"]).lte("day", seoDayAdd(day, -7)).gte("day", seoDayAdd(day, -10)).order("day", { ascending: false }).limit(1000),
-    seoQ().select("day,page,data").eq("kind", "gsc_page_day").gte("day", seoDayAdd(day, -14)).order("day", { ascending: false }).limit(1000),
+    seoQ().select("day,page,data").eq("kind", "gsc_page_day").gte("day", seoDayAdd(day, -14)).order("day", { ascending: false }).limit(SEO_RECENT_CAP),
   ]);
   if (r.error) return { error: r.error };
   const prevAll = p.error ? [] : p.data || [];
   const prevDay = prevAll.length ? prevAll[0].day : null;
-  return { day, rows: r.data || [], prev: prevAll.filter((x) => x.day === prevDay), recent: w.error ? [] : w.data || [] };
+  return { day, rows: r.data || [], prev: prevAll.filter((x) => x.day === prevDay), recent: w.error ? [] : seoRecentWhole(w.data || []) };
 }
 /* One series at a time: the site, one page or one query, a row per date Search Console reported. */
 async function seoLoadSeries() {
@@ -511,6 +511,10 @@ async function seoLoadSeries() {
     .gte("day", seoDayAdd(last, -(v.range - 1))).order("day", { ascending: true }).limit(1000);
   v.series = r.error ? [] : r.data || [];
 }
+/* R140: a read that comes back full may have lost rows, and a lost row reads as "not shown this week" —
+   which would hide an old address that is still listed. A full read is thrown away: the 28-day rule applies. */
+const SEO_RECENT_CAP = 1000;
+function seoRecentWhole(rows) { return rows.length >= SEO_RECENT_CAP ? [] : rows; }
 const SEO_OLD_WEEK_MIN = 5;   // R140: an old address counts as "still listed" from this many impressions in the latest week
 function seoModel(rows, prev, recent) {
   const m = { summary: null, audits: [], psi: {}, gsc: {}, queries: [], prevGsc: {}, prevQ: {}, hasPrev: !!(prev && prev.length), week: null, weekTo: null };
