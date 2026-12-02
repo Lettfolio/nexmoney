@@ -4213,12 +4213,16 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
     q[4].push([["/first-time-buyer-mortgages-bournemouth", 2, 290, 21.4]]);
     q.push(["mortgage calculator uk", 0, 520, 0, 6.8, [["/calculators", 0, 520, 6.8]]],
       ["shared ownership mortgage advice", 0, 140, 0, 44.0, [["/mortgages/shared-ownership", 0, 140, 44.0]]],
-      ["mortgage adviser christchurch", 1, 44, 0.0227, 15.5, [["/", 1, 44, 15.5]]]);
+      ["mortgage adviser christchurch", 1, 44, 0.0227, 15.5, [["/", 1, 44, 15.5]]],
+      /* R140: an old address beside the page it now redirects to — one page seen twice, not two competing. */
+      ["calculating rent", 0, 39, 0, 15.2, [["/calculators/rental-income-calc", 0, 24, 15.0], ["/calculators", 0, 15, 15.5]]]);
     q.forEach(function (x) {
       rows.push({ day: day, kind: "gsc_query", page: x[0], data: { clicks: x[1], impressions: x[2], ctr: x[3], position: x[4],
         pages: (x[5] || []).map(function (p) { return { page: p[0], clicks: p[1], impressions: p[2], position: p[3] }; }) } });
     });
     rows.push({ day: day, kind: "gsc", page: "/mortgages/shared-ownership", data: { clicks: 0, impressions: 140, ctr: 0, position: 44.0 } });
+    /* R140: an old address with 28-day impressions but none in the latest week (siteSeoHistoryRows gives it no daily rows). */
+    rows.push({ day: day, kind: "gsc", page: "/calculators/rental-income-calc", data: { clicks: 0, impressions: 90, ctr: 0, position: 30.0 } });
     rows.push({ day: day, kind: "summary", page: "", data: {
       pages: spec.length, errors: errs, warnings: warns,
       psi_avg: Math.round(psi.reduce(function (t, x) { return t + x[1]; }, 0) / psi.length),
@@ -4236,6 +4240,7 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
       var k = 40 - n, imp = 90 + (k * 37) % 70 + k * 2, cl = (k * 7) % 5;
       rows.push({ day: dayOf(n), kind: "gsc_day", page: "", data: { clicks: cl, impressions: imp, ctr: Math.round(cl / imp * 10000) / 10000, position: Math.round((22 - k * 0.2) * 10) / 10 } });
       if (k % 6 !== 5) rows.push({ day: dayOf(n), kind: "gsc_page_day", page: "/remortgage-bournemouth", data: { clicks: k % 3 === 0 ? 1 : 0, impressions: 20 + (k * 11) % 25, ctr: 0, position: Math.round((18 - k * 0.1) * 10) / 10 } });
+      if (n <= 8) rows.push({ day: dayOf(n), kind: "gsc_page_day", page: "/mortgages/shared-ownership", data: { clicks: 0, impressions: 6, ctr: 0, position: 44.0 } });   // R140: still shown this week
       if (k % 4 !== 3) rows.push({ day: dayOf(n), kind: "gsc_query_day", page: "mortgage broker bournemouth", data: { clicks: k % 2, impressions: 12 + (k * 5) % 14, ctr: 0, position: Math.round((9 - k * 0.07) * 10) / 10 } });
     }
     var prev = dayOf(9);

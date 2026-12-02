@@ -105,7 +105,7 @@ const truth = (page) => page.evaluate(() => {
     const css = fs.readFileSync(path.join(REPO, "admin", "admin.css"), "utf8");
     const ca = css.indexOf("/* ===== R93 · C CSS ===== */"), cb = css.indexOf("/* ===== END R93 · C CSS ===== */"), cu = css.indexOf("/* R90 · C utilities");
     ok("S4 · the C CSS fence sits above the R90 utilities block", ca > 0 && cb > ca && cb < cu);
-    ok("S5 · every seo_snapshots read goes through seoQ() (R100: day, its rows, the week-older snapshot, one series)", (fence.match(/from\("seo_snapshots"\)/g) || []).length === 1 && (fence.match(/seoQ\(\)\./g) || []).length === 4);
+    ok("S5 · every seo_snapshots read goes through seoQ() (R100: day, its rows, the week-older snapshot, one series; R140: the last fortnight's page days)", (fence.match(/from\("seo_snapshots"\)/g) || []).length === 1 && (fence.match(/seoQ\(\)\./g) || []).length === 5);
 
     /* ------------------------------------------------------------------ A. owner, desktop */
     console.log("\nA · Owner (p4) — tiles, table, chips, queries, run");
@@ -210,7 +210,7 @@ const truth = (page) => page.evaluate(() => {
     const run = await p4.evaluate(() => ({ t: window.__seoT, toast: (document.getElementById("toast") || {}).textContent || "", mi: (window.__mockInvokes || []).filter((x) => x.name === "seo-snapshot").length }));
     eq("A19 · exactly one invoke, of seo-snapshot with { force: true }", run.t.invokes, [{ name: "seo-snapshot", body: { force: true } }]);
     ok("A20 · the mock recorded the invoke too (window.__mockInvokes)", run.mi >= 1, String(run.mi));
-    ok("A21 · after the run the tab re-read seo_snapshots (4 reads: day, rows, week-older, series)", run.t.reads === 4, String(run.t.reads));
+    ok("A21 · after the run the tab re-read seo_snapshots (5 reads: day, rows, week-older, last fortnight's page days, series)", run.t.reads === 5, String(run.t.reads));
     ok("A22 · a toast says it finished", /Audit finished/.test(run.toast), run.toast);
     /* A failing function toasts the failure and re-enables the button. */
     await p4.evaluate(() => { db.functions.invoke = () => Promise.resolve({ data: null, error: { message: "boom" } }); });
@@ -354,10 +354,28 @@ const truth = (page) => page.evaluate(() => {
 
     const recs = await pf.evaluate(() => [...document.querySelectorAll("#seo-recs .seo-rec")].map((r) => ({ label: r.querySelector(".badge").textContent.trim(), q: r.querySelector(".seo-rec-q").textContent.trim(), a: r.querySelector(".seo-rec-a").textContent.trim() })));
     const rec = (q) => recs.find((r) => r.q === q) || {};
-    eq("F17 · one recommendation per rule, most actionable first", recs.map((r) => r.label), ["Nearly page one", "Nearly page one", "Two pages competing", "Page one, few clicks", "Seen but buried", "Seen but buried", "Old address"]);
+    eq("F17 · one recommendation per rule, most actionable first", recs.map((r) => r.label), ["Nearly page one", "Nearly page one", "Nearly page one", "Two pages competing", "Page one, few clicks", "Seen but buried", "Seen but buried", "Old address"]);
     ok("F18 · nearly page one: names the page that already targets it, or says where to add the phrase", /^\/buy-to-let-mortgages-dorset already targets this/.test(rec("buy to let mortgage dorset").a) && /title and main heading of \/\./.test(rec("mortgage adviser christchurch").a), JSON.stringify(recs.slice(0, 2)));
     ok("F19 · two pages competing names both; the brand query earns no recommendation", /^\/ and \/mortgages both show/.test(rec("mortgage broker bournemouth").a) && !recs.some((r) => r.q === "nexmoney"));
     ok("F20 · an old address still listed by Google is flagged", rec("/mortgages/shared-ownership").label === "Old address");
+    /* R140 — the two rules that cried wolf after the move from the old site. */
+    const recFact = await pf.evaluate(() => { const r = [...document.querySelectorAll("#seo-recs .seo-rec")].find((x) => x.querySelector(".seo-rec-q").textContent.trim() === "/mortgages/shared-ownership"); return r ? r.querySelector(".seo-rec-h .u-muted").textContent.trim() : ""; });
+    ok("F20a · …and says how many of its impressions fall in the latest week of daily figures", /140 impressions/.test(recFact) && / · 42 of them in the week to \d{1,2} \w{3}$/.test(recFact), recFact);
+    ok("F20b · an old address with 28-day impressions but none in the latest week is NOT flagged", !recs.some((r) => r.q === "/calculators/rental-income-calc") && recs.filter((r) => r.label === "Old address").length === 1, JSON.stringify(recs.filter((r) => r.label === "Old address")));
+    ok("F20c · an old address beside the page it redirects to is not two pages competing; the query is judged on its position instead", rec("calculating rent").label === "Nearly page one" && recs.filter((r) => r.label === "Two pages competing").length === 1, JSON.stringify(rec("calculating rent")));
+    await pf.evaluate(() => { window.__r140Keep = window.__mock.db.seo_snapshots.filter((r) => r.kind === "gsc_page_day"); window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.filter((r) => r.kind !== "gsc_page_day"); });
+    await repaint(pf);
+    const recsNoDaily = await pf.evaluate(() => [...document.querySelectorAll("#seo-recs .seo-rec")].filter((r) => r.querySelector(".badge").textContent.trim() === "Old address").map((r) => ({ q: r.querySelector(".seo-rec-q").textContent.trim(), f: r.querySelector(".seo-rec-h .u-muted").textContent.trim() })));
+    ok("F20d · with no daily figures at all the rule falls back to the 28-day totals (both old addresses, no week named)", recsNoDaily.length === 2 && recsNoDaily.every((r) => !/in the week to/.test(r.f)), JSON.stringify(recsNoDaily));
+    await pf.evaluate(() => { window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.concat(window.__r140Keep); });
+    await repaint(pf);
+    // R140: a full read may have lost rows, and a lost row would hide an address that is still listed — so it is not trusted
+    await pf.evaluate(() => { const newest = window.__r140Keep.reduce((mx, r) => (String(r.day) > mx ? String(r.day) : mx), ""); window.__r140Pad = Array.from({ length: 1000 }, (_, i) => ({ id: "pad" + i, day: newest, kind: "gsc_page_day", page: "/pad/" + i, data: { clicks: 0, impressions: 1 } })); window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.concat(window.__r140Pad); });
+    await repaint(pf);
+    const recsFull = await pf.evaluate(() => [...document.querySelectorAll("#seo-recs .seo-rec")].filter((r) => r.querySelector(".badge").textContent.trim() === "Old address").map((r) => ({ q: r.querySelector(".seo-rec-q").textContent.trim(), f: r.querySelector(".seo-rec-h .u-muted").textContent.trim() })));
+    ok("F20e · a daily read that comes back full is not trusted: the 28-day rule applies and no address is hidden", recsFull.length === 2 && recsFull.every((r) => !/in the week to/.test(r.f)), JSON.stringify(recsFull));
+    await pf.evaluate(() => { const pad = new Set(window.__r140Pad.map((r) => r.id)); window.__mock.db.seo_snapshots = window.__mock.db.seo_snapshots.filter((r) => !pad.has(r.id)); });
+    await repaint(pf);
     await pf.evaluate(() => { const s = window.__mock.db.seo_snapshots.filter((r) => r.kind === "summary").sort((x, y) => String(y.day).localeCompare(String(x.day)))[0]; s.data = Object.assign({}, s.data, { gsc_connected: false, gsc: null }); });
     await repaint(pf);
     ok("F21 · without Search Console there is no history panel and no recommendations", await pf.evaluate(() => !document.getElementById("seo-history") && !document.getElementById("seo-recs") && !!document.getElementById("seo-connect")));
