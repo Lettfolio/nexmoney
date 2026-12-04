@@ -1,7 +1,7 @@
 /* ============================================================================
    R97 · D — tests/r97_docs.js   (plain Node, no browser)
 
-   THE DOCS / CI SLICE OF THE R97 RED-TEAM FIXES.
+   THE DOCS / CI SLICE OF THE R97 RED-TEAM FIXES. (Reports kept outside the repo since 4 Dec 2026.)
 
    §A edge/ holds ONE source per function — the highest -vN (D-6). Strict: a second
         <name>-v*.ts for any function fails. During R97 the process-emails v21/v22 pair is
