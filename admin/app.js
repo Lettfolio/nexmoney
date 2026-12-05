@@ -27126,7 +27126,8 @@ async function closeModalGuarded() {
     const slow = await Promise.race([saving.nxChain.then(() => false), new Promise((r) => setTimeout(() => r(true), 4000))]);
     if (gone()) return;
     if (slow) {
-      if (!(await confirmDiscard("this record — a save has not finished"))) return;
+      // Not "discard": a write already on its way cannot be called back, and the question must not pretend it can.
+      if (!(await confirmDestructive({ title: "A save has not finished", body: "The last change is still on its way. It may yet be saved, or it may be lost. Close the record anyway?", cancelLabel: "Keep waiting", okLabel: "Close anyway" }))) return;
       if (gone()) return;
       modalDiscardOk = true;   // asked and answered: neither the Back handler nor the check below asks again
     }

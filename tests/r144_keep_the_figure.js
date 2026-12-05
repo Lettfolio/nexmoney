@@ -64,18 +64,20 @@ const J = (x) => JSON.stringify(x);
 
   await p.evaluate(() => { const from = db.from; db.from = (t) => { const q = from(t); if (window.__slow && t === "cases") q.update = () => ({ eq: () => ({ eq: () => ({ select: () => new Promise((r) => setTimeout(() => r({ data: null, error: { message: "TypeError: Failed to fetch" } }), 6000)) }) }) }); return q; }; window.__slow = true; });
   await p.fill('#case-form [name="loan_amount"]', "188888"); await p.keyboard.press("Escape"); await p.waitForTimeout(4600);
-  t = await p.evaluate(() => ({ record: document.querySelector("#modal").checkVisibility(), ask: /a save has not finished/.test(document.body.innerText) }));
+  t = await p.evaluate(() => ({ record: document.querySelector("#modal").checkVisibility(), ask: /A save has not finished/.test(document.body.innerText) }));
   ok("A11 · a write still out after four seconds is asked about, not closed over", t.record && t.ask, J(t));
-  await p.evaluate(() => { window.__slow = false; [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Keep editing").click(); }); await p.waitForTimeout(2200);
+  await p.evaluate(() => { window.__slow = false; [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Keep waiting").click(); }); await p.waitForTimeout(2200);
   await p.evaluate(() => { const m = document.querySelector("#case-form .unsaved-msg"); if (m) m.click(); }); await p.waitForTimeout(900);
   t = await p.evaluate(() => document.querySelectorAll("#case-form .unsaved-msg").length);
   ok("A12 · and it saves once the connection is back", t === 0, String(t));
 
   await p.evaluate(() => { window.__slow = true; }); await p.fill('#case-form [name="loan_amount"]', "155555"); await p.keyboard.press("Escape"); await p.waitForTimeout(4600);
-  await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Discard changes").click()); await p.waitForTimeout(900);
-  t = await p.evaluate(() => ({ closed: !document.querySelector("#modal").checkVisibility(), ask: /Discard your unsaved changes/.test(document.body.innerText), hash: location.hash }));
-  ok("A12b · \"Discard changes\" on that question closes the record at once and does not ask again", t.closed && !t.ask && !/^#case\//.test(t.hash), J(t));
-  await p.waitForTimeout(4200); t = await p.evaluate(() => /Discard your unsaved changes/.test(document.body.innerText));
+  t = await p.evaluate(() => { const o = document.querySelector("#overlay-modal"); return o ? o.innerText : ""; });
+  ok("A12a · the slow-save question does not call it a discard: it says the change may yet be saved", /may yet be saved/.test(t) && /Close anyway/.test(t) && !/Discard/.test(t), t.slice(0, 160));
+  await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Close anyway").click()); await p.waitForTimeout(900);
+  t = await p.evaluate(() => ({ closed: !document.querySelector("#modal").checkVisibility(), ask: /A save has not finished|Discard your unsaved changes/.test(document.body.innerText), hash: location.hash }));
+  ok("A12b · \"Close anyway\" closes the record at once and does not ask again", t.closed && !t.ask && !/^#case\//.test(t.hash), J(t));
+  await p.waitForTimeout(4200); t = await p.evaluate(() => /A save has not finished|Discard your unsaved changes/.test(document.body.innerText));
   ok("A12c · …nor four seconds later", t === false);
   await p.evaluate(() => { window.__slow = false; }); await p.waitForTimeout(1800); await openCase();
   await p.evaluate(() => { window.__dead = "cases"; }); await p.fill('#case-form [name="loan_amount"]', "177777");

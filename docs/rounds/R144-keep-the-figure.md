@@ -7,7 +7,7 @@ Round 2 of the December 2026 review (project doc `claude/crm-ui-review-2026-12`)
 - Only the first failure raises a toast, and it reads "No connection — that didn't go through…" (R143's `isNetFail`).
 - The write goes again when the button is pressed, when the browser reports the connection back (`online`), and on a timer (8 s, 16 s, 24 s). Every waiting field goes in the one write.
 - The record will not close or redraw over an unsaved field without the "Discard your unsaved changes?" question (`hasUnsavedModalEdits`).
-- Escape or ✕ from a box that has just been typed in waits for that write (`form.nxChain`), so a failure is asked about on the record. A write still out after four seconds gets the same question ("a save has not finished"). The browser's Back does the same: it leaves the box, and while that write is out it hands over to the guarded close (`form.nxPending`).
+- Escape or ✕ from a box that has just been typed in waits for that write (`form.nxChain`), so a failure is asked about on the record. A write still out after four seconds gets its own question — "A save has not finished… It may yet be saved, or it may be lost. Close the record anyway?" (Keep waiting / Close anyway) — because a write already on its way cannot be called back. The browser's Back does the same: it leaves the box, and while that write is out it hands over to the guarded close (`form.nxPending`).
 - `autosaveUnsaved(form, cols)`, `autosaveSaved(form, cols)`.
 
 **S3 — a save inside a record leaves the pages behind it alone.**
@@ -17,4 +17,4 @@ Round 2 of the December 2026 review (project doc `claude/crm-ui-review-2026-12`)
 
 Not changed: the client record's own after-save refresh (alert check + client list), and the "changed again underneath" messages.
 
-Tests: `tests/r144_keep_the_figure.js` (24). Eight tags → r144.
+Tests: `tests/r144_keep_the_figure.js` (25). Eight tags → r144.
