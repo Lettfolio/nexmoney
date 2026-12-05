@@ -535,7 +535,9 @@ async function dupClientGate(q, opts) {
 
 /* IN_CHUNK/inChunks (R64-HF1) + READ_PAGE/readAll (R69-HF1) — MOVED to admin/core.js (R78 · A7). The rules
    stand: any feed-sized .in() goes through inChunks; any big-table read through readAll. */
-const telLink = (p) => { if (!p) return ""; const raw = String(p).trim(); const href = raw.replace(/[^\d+]/g, ""); return `<a class="contact-link" href="tel:${esc(href)}">${esc(raw)}</a>`; };
+/* R145 · P8: a dial link may say who it rings (data-call), so coming back from the call can offer Log call. */
+const callCtxAttr = (o) => (o && (o.caseId || o.clientId) ? ` data-call="${esc(JSON.stringify({ c: o.caseId || "", cl: o.clientId || "", n: o.callName || o.name || "" }))}"` : "");
+const telLink = (p, ctx) => { if (!p) return ""; const raw = String(p).trim(); const href = raw.replace(/[^\d+]/g, ""); return `<a class="contact-link" href="tel:${esc(href)}"${callCtxAttr(ctx)}>${esc(raw)}</a>`; };
 const mailLink = (e) => { if (!e) return ""; const raw = String(e).trim(); return `<a class="contact-link" href="mailto:${encodeURIComponent(raw).replace(/%40/g, "@")}">${esc(raw)}</a>`; };
 /* fmtM / fmtM2 — MOVED to admin/core.js (R78 · A7). */
 let settings = {};
@@ -624,7 +626,7 @@ function kitVerbHtml(v, cls) {
    button and a one-item menu), and the harness seam keeps the older "every verb on the row" layout that the
    pre-R105 suites click through. */
 const ROW_ONE = () => window.__NEX_TODAY_SCOPE !== "all";
-const ROW_ONE_PREFER = ["briefDone", "wtDoneAlert", "quickApptOutcome", "markEmailHandled", "briefQueueEmail", "briefMarkQuoted", "fixContactOpen", "retryEmail", "retrySms"];
+const ROW_ONE_PREFER = ["briefDone", "briefCallDone", "wtDoneAlert", "quickApptOutcome", "markEmailHandled", "briefQueueEmail", "briefMarkQuoted", "fixContactOpen", "retryEmail", "retrySms"];
 const rowMoreOpenHtml = (cls, title) => `<details class="row-more row-one${cls ? " " + esc(cls) : ""}" data-stop><summary class="btn btn-sm" aria-label="More actions" title="${esc(title || "More actions")}">⋯</summary><span class="row-more-body">`;
 /* Takes a row's finished action HTML and re-seats it: badges, selects and other non-verbs stay where they are;
    of the verbs, the .btn-primary (else the first in ROW_ONE_PREFER, else the first) stays and the rest move
@@ -783,7 +785,7 @@ function rowItemHtml(o) {
       : `<span class="${esc(cls)}"${kitAttr("id", c.id)}${kitAttr("title", c.title)}>${esc(c.label)}</span>`;
   }).join(" ");
   const contact = o.contact && o.contact.phone
-    ? phoneActionsHtml(o.contact.phone, { sms: o.contact.sms !== false, name: o.contact.first || o.contact.name || text, rateEnd: o.contact.rateEnd, smsOptOut: !!o.contact.smsOptOut })
+    ? phoneActionsHtml(o.contact.phone, { sms: o.contact.sms !== false, name: o.contact.first || o.contact.name || text, rateEnd: o.contact.rateEnd, smsOptOut: !!o.contact.smsOptOut, caseId: o.contact.caseId, clientId: o.contact.clientId, callName: o.contact.callName || text })
     : "";
   /* R88 · fixer (10 D3): the 📞 / 💬 pair is its own NON-SHRINKING element after the fact text, which alone
      takes the ellipsis. It used to be appended to the one nowrap line… */
@@ -7486,6 +7488,12 @@ function smsHouseBody(opts) {
     : `Hi ${first}, ${from} — when suits for a quick call about your mortgage?`;
 }
 const SMS_TIP = "Opens the message app on YOUR phone with the text already written — nothing is sent from here, nothing is queued, and nothing is recorded on the case.";
+/* R145 · P5: the client record's header pair — the number dials, Log call logs (on the case it is about). */
+function clientContactLineHtml(c, logCall) {
+  const who = [c.first_name, c.last_name].filter(Boolean).join(" ");
+  return `${c.phone ? "📞 " + telLink(c.phone, { clientId: c.id, name: who }) : ""}${c.email ? "✉️ " + mailLink(c.email) : ""}`
+    + (logCall ? `<button type="button" class="btn btn-sm" id="client-logcall-btn" ${actAttr("clientLogCall", c.id)}>Log call</button>` : "");
+}
 function phoneActionsHtml(phone, opts) {
   if (!phone) return "";
   const o = opts || {};
@@ -7495,8 +7503,8 @@ function phoneActionsHtml(phone, opts) {
   /* R82 · A7: `compact`: the icons alone, the number in the title. For a cell inside a TABLE whose width is a
      contract, the printed number and the word "Text" are ~150px this layout does not have… */
   const tel = o.compact
-    ? `<span class="ret-row-tel"><a class="contact-link" href="tel:${esc(raw.replace(/[^\d+]/g, ""))}" title="Ring ${esc(raw)} — the number on their record." aria-label="Ring ${esc(raw)}" data-stop>📞</a></span>`
-    : `<span class="ret-row-tel" title="Ring the client — the number on their record.">📞 ${telLink(raw)}</span>`;
+    ? `<span class="ret-row-tel"><a class="contact-link" href="tel:${esc(raw.replace(/[^\d+]/g, ""))}" title="Ring ${esc(raw)} — the number on their record." aria-label="Ring ${esc(raw)}" data-stop${callCtxAttr(o)}>📞</a></span>`
+    : `<span class="ret-row-tel" title="Ring the client — the number on their record.">📞 ${telLink(raw, o)}</span>`;
   if (!o.sms) return tel;
   /* R82 · A7: `clients.sms_opt_out` has been a real column (and a field on the client form) since the schema was
      written, and NOTHING has ever read it. A pre-drafted text to somebody who has asked not to be texted is the one
@@ -7763,7 +7771,7 @@ function renderRateErcRow(a, feed, opts) {
   const ph = ctxRow && opts && opts.phones ? opts.phones[ctxRow.client_id] : "";
   const phone = ph && typeof ph === "object" ? ph.phone : ph;
   const smsOptOut = !!(ph && typeof ph === "object" && ph.smsOptOut);
-  const dial = phoneActionsHtml(phone, { sms: true, name: a.client_name, rateEnd: a.rate_end_date, smsOptOut });
+  const dial = phoneActionsHtml(phone, { sms: true, name: a.client_name, rateEnd: a.rate_end_date, smsOptOut, caseId: a.case_id });
   return `
     <div class="row-item">
       <div class="row-main">
@@ -7860,7 +7868,7 @@ function renderRetPageRow(a, feed, opts) {
     name: clientId ? { text: a.client_name, clientId } : { text: a.client_name },
     chips: [retCaseChip(feed, a), status],
     fact,
-    contact: ph && ph.phone ? { phone: ph.phone, smsOptOut: !!ph.smsOptOut, first: ph.first || a.client_name, rateEnd: a.rate_end_date } : null,
+    contact: ph && ph.phone ? { phone: ph.phone, smsOptOut: !!ph.smsOptOut, first: ph.first || a.client_name, rateEnd: a.rate_end_date, caseId: a.case_id } : null,
     verbs, more,
     moreTitle: "Book review, and the two rate-end outcomes (renewed elsewhere · property sold).",
   });
@@ -8475,7 +8483,7 @@ function openLogCallModal(c, opts) {
         try {
           const res = await logCallSave(panel, c, o.hooks || {});
           if (!res) return;
-          toast((res.madeTask ? "Call logged + follow-up added ✓" : "Call logged ✓") + (res.protRecorded ? " · protection recorded as discussed" : ""));
+          toast((res.taskFailed ? "Call logged, but the call-back was not booked — add it on the case" : res.madeTask ? (res.task && res.task.moved ? `Call logged — the call is back on ${fmtD(res.task.due)} ✓` : "Call logged + follow-up added ✓") : "Call logged ✓") + (res.protRecorded ? " · protection recorded as discussed" : ""));
           finish(res);
         } finally { if (btn) btn.disabled = false; }
       },
@@ -8878,7 +8886,7 @@ function renderRetColdList(data, sorted, scope, seq) {
       ],
       fact: bits.join(" · "),
       /* R87 · book · C1 (04 #1) — a Book client row carries sms_opt_out. */
-      contact: c.phone ? { phone: c.phone, smsOptOut: !!c.sms_opt_out, first: c.first_name || "", rateEnd: next ? next.date : null } : null,
+      contact: c.phone ? { phone: c.phone, smsOptOut: !!c.sms_opt_out, first: c.first_name || "", rateEnd: next ? next.date : null, caseId: nextCase ? nextCase.id : "", clientId: c.id } : null,
       one: true,
       verbs: nextCase ? [{ label: "📞 Log call", cls: "ret-row-chip ret-logcall-chip", act: ["retLogCall", nextCase.id], title: "Log a call against the case whose rate matures next — the same form the case modal uses: outcome chip, note, protection tick and an optional follow-up task." }] : [],
     });
@@ -9313,7 +9321,7 @@ function briefPhoneHtml(it) {
      its own loader already made), because briefClientPhone only covers get_briefing's clients. */
   const p = (it && it.__phone) || (cid && briefClientPhone[cid]);
   if (!p || !p.phone) return "";
-  return phoneActionsHtml(p.phone, { sms: true, name: p.first || "", rateEnd: p.rateEnd || undefined, smsOptOut: !!p.smsOptOut });
+  return phoneActionsHtml(p.phone, { sms: true, name: p.first || "", rateEnd: p.rateEnd || undefined, smsOptOut: !!p.smsOptOut, caseId: it.case_id, clientId: cid });
 }
 function briefCaseDisc(it) {
   // R88 · A — an alert / radar row carries the property chip its own loader resolved.
@@ -9398,6 +9406,8 @@ function briefActions(it) {
       return `${open}<button class="btn btn-sm btn-primary brief-add-step" ${actAttr("addNextStep", it.case_id)} title="Open the case at its task box — give it a next step">Add next step</button>`;
     case "task_overdue":
     case "task_today":
+      // R145 · C1: on a call task Done asks how the call went, on the row.
+      if (ROW_ONE() && it.case_id && isCallTask(it.title)) return `${taskSnoozeControlsHtml(it.task_id, "brief")}<button class="btn btn-sm" aria-expanded="false" ${actAttr("briefCallDone", it.task_id, it.case_id, "$this")}>✓ Done</button>${open}`;
       return `${taskSnoozeControlsHtml(it.task_id, "brief")}<button class="btn btn-sm" ${actAttr("briefDone", it.task_id)}>✓ Done</button>${open}`;
     /* R9-3: the same two verbs as any other task, in the opposite order. "Open case" leads because the thing
        worth doing first is READING what the client said… */
@@ -10220,6 +10230,79 @@ window.briefDone = function (id) {
      vanished from. R41 · F1 — that used to mean repainting My Day AND the Tasks-due panel… */
   return markTaskDone(id, loadBriefing);
 };
+/* R145 · C1: FINISH A CALL ON THE ROW. Done on a call task opens the four outcomes under the row's text. An
+   unanswered outcome writes the note and moves THIS task to the next working day; a connected one writes the
+   note and closes it. "Done, no note" is the old tick. */
+const isCallTask = (t) => /\b(call|ring|phone)\b/i.test(String(t || ""));
+window.briefCallDone = function (taskId, caseId, btn) {
+  const row = btn && btn.closest ? btn.closest(".brief-row") : null, main = row && row.querySelector(".row-main");
+  if (!main) return window.briefDone(taskId);
+  const had = main.querySelector(":scope > .brief-call-out");
+  if (had) { had.remove(); btn.setAttribute("aria-expanded", "false"); return; }
+  const chip = (o, label) => `<button type="button" class="btn btn-sm${o ? "" : " btn-ghost"}" ${actAttr("briefCallOutcome", taskId, caseId, o)}>${esc(label)}</button>`;
+  main.insertAdjacentHTML("beforeend", `<div class="brief-call-out" role="group" aria-label="How did the call go?">${CALL_OUTCOMES.map((o) => chip(o, o)).join("")}${chip("", "Done, no note")}</div>`);
+  btn.setAttribute("aria-expanded", "true");
+  const menu = btn.closest("details.row-more"); if (menu) menu.removeAttribute("open");
+  const first = main.querySelector(".brief-call-out button"); if (first) first.focus();
+};
+window.briefCallOutcome = async function (taskId, caseId, outcome) {
+  if (!outcome) return window.briefDone(taskId);
+  const { data: { user } } = await db.auth.getUser();
+  const { error: nErr } = await db.from("case_notes").insert({ case_id: caseId, body: "Call: " + outcome, created_by: user.id });
+  if (nErr) return dbFail("briefCallOutcome", nErr, "Couldn't log that call — " + nErr.message);
+  const again = CALLBACK_OUTCOMES.has(outcome), due = again ? tomorrowDateStr() : null;
+  const { error } = await db.from("case_tasks").update(again ? { due_date: due } : { done_at: new Date().toISOString() }).eq("id", taskId);
+  if (error) dbFail("briefCallOutcome", error, `Call logged, but the task could not be ${again ? "moved" : "closed"} — ` + error.message);
+  else if (again) toast(`${outcome} logged — the call is back on ${fmtD(due)}`);
+  else toast("Call logged — task done", { label: "Reopen task", onClick: () => reopenTask(taskId, loadBriefing) });
+  loadBriefing();
+  return !error;
+};
+/* R145 · P5: Log call from a client. One case, or one open case, is the answer; otherwise the adviser picks. */
+window.clientLogCall = async function (clientId, caseId) {
+  let target = caseId || null;
+  if (!target) {
+    const { data, error } = await db.from("cases").select("*").eq("client_id", clientId);
+    if (error) return dbFail("clientLogCall", error, "Couldn't read this client's cases — " + error.message);
+    const all = data || [], live = all.filter((x) => x.stage !== "completed" && x.stage !== "not_proceeding");
+    if (!all.length) { toast("This client has no case to log the call on — add a case first."); return null; }
+    target = all.length === 1 ? all[0].id : live.length === 1 ? live[0].id : await openOverlay(
+      `<h3>Which case is this call about?</h3><div class="brief-call-out" id="call-case-pick">${live.concat(all.filter((x) => !live.includes(x))).map((x) => `<button type="button" class="btn btn-sm" data-case="${esc(x.id)}">${esc(caseIdentityLabel(x) || timelineCaseLabel(x))}</button>`).join("")}</div>`,
+      (finish, box) => { box.querySelectorAll("[data-case]").forEach((b) => (b.onclick = () => finish(b.dataset.case))); const f = box.querySelector("[data-case]"); if (f) f.focus(); });
+    if (!target) return null;
+  }
+  const saved = await window.retLogCall(target);
+  // The client record underneath shows the new call, unless a field on it is still waiting to save.
+  const m = $("#modal"), shown = $("#modal-backdrop") && !$("#modal-backdrop").classList.contains("hidden");
+  if (saved && shown && m && m.dataset.record === "client" && currentModal && currentModal.id === clientId && !hasUnsavedModalEdits()) window.openClient(clientId);
+  return saved;
+};
+/* R145 · P8: DIAL, THEN LOG. A tapped number that says who it rings is remembered; when the app comes back
+   into view from the call, the toast offers Log call for that person. Nothing is written until they press it. */
+let lastDial = null;
+const DIAL_OFFER_MS = 45 * 60000;
+window.addEventListener("click", (e) => {
+  const t = /** @type {any} */ (e.target), a = t && t.closest ? t.closest('a[href^="tel:"][data-call]') : null;
+  if (!a) return;
+  try { lastDial = Object.assign(JSON.parse(a.dataset.call), { at: Date.now(), away: false }); } catch (_) { lastDial = null; }
+}, true);
+function dialReturn() {
+  const d = lastDial;
+  if (!d) return false;
+  if (document.hidden) { d.away = true; return false; }
+  if (!d.away) return false;
+  lastDial = null;
+  const ob = $("#overlay-backdrop");
+  if (Date.now() - d.at > DIAL_OFFER_MS || (ob && !ob.classList.contains("hidden"))) return false;
+  toast(`Log call to ${d.n || "this client"}?`, { label: "Log call", ms: 20000, onClick: () => dialLogCall(d) });
+  return true;
+}
+function dialLogCall(d) {
+  const f = $("#modal #case-form"), mb = $("#modal-backdrop"), btn = $("#cs-logcall-btn");
+  if (d.c && btn && f && f.dataset.caseId === String(d.c) && mb && !mb.classList.contains("hidden")) return btn.click();
+  return d.c ? window.retLogCall(d.c) : window.clientLogCall(d.cl);
+}
+document.addEventListener("visibilitychange", dialReturn);
 /* R76 · A5 — THE ONE WRITE "handled" EVER MEANS, extracted so the case timeline's new chip and My
    Day's button cannot drift into two definitions of the same verb. */
 function markEmailHandledWrite(id) {
@@ -12835,7 +12918,7 @@ async function saveClientFields(k, form, base) {
   }
   // R143 · F3: the header's Call and email links follow the save, not the next tab change.
   const cLine = onScreen() && ("phone" in row || "email" in row) ? $("#modal .client-contact-line") : null;
-  if (cLine) cLine.innerHTML = `${c.phone ? "📞 " + telLink(c.phone) : ""}${c.email ? "✉️ " + mailLink(c.email) : ""}`;
+  if (cLine) cLine.innerHTML = clientContactLineHtml(c, !!cLine.dataset.logcall);
   k.clientRedraw = true;
   /* R76 · B5: reached from a failed message's "Fix contact" link and the field that failed has changed — offer the
      retry on the spot, as the Save button did. */
@@ -16415,7 +16498,7 @@ function protRowHtml(g, ctx) {
         title: `Open the case — ${protCaseLabel(top)}${top.lender ? " · " + top.lender : ""}.${g.cases.length > 1 ? ` ${g.cases.length} of this client's cases are open opportunities; More ▾ opens each.` : ""}` },
     ],
     fact,
-    contact: ph && ph.phone ? { phone: ph.phone, smsOptOut: !!ph.smsOptOut, first: ph.first || String(g.client_name || "").split(/\s+/)[0] || "" } : null,
+    contact: ph && ph.phone ? { phone: ph.phone, smsOptOut: !!ph.smsOptOut, first: ph.first || String(g.client_name || "").split(/\s+/)[0] || "", caseId: top.case_id, clientId: g.client_id } : null,
     verbs: [
       /* R87 · book (04 #9) — 📝, not a second 📞: the dial glyph beside the name rings the client;
          this opens the form (and, since R88 · C, the protection and GI status selects). */
@@ -17736,15 +17819,13 @@ const CASE_TL_CAP = 30;
    inline task list, the unsaved-changes snapshot) stays in the modal, where it
    belongs — the shared half is only what a call IS.
    ========================================================================== */
+const CALL_OUTCOMES = ["No answer", "Left voicemail", "Spoke — will call back", "Spoke — actioned"];   // the panel's chips and Today's row chips (R145 · C1)
 function logCallPanelHtml(c) {
   const prot = (c && c.protection_status) || "not_discussed";
   return `
         
         <div class="type-chips" id="cs-call-outcome-chips">
-          <button type="button" class="tl-chip" data-outcome="No answer">No answer</button>
-          <button type="button" class="tl-chip" data-outcome="Left voicemail">Left voicemail</button>
-          <button type="button" class="tl-chip" data-outcome="Spoke — will call back">Spoke — will call back</button>
-          <button type="button" class="tl-chip" data-outcome="Spoke — actioned">Spoke — actioned</button>
+          ${CALL_OUTCOMES.map((o) => `<button type="button" class="tl-chip" data-outcome="${o}">${o}</button>`).join("\n          ")}
         </div>
         
         
@@ -17795,7 +17876,9 @@ function wireLogCallPanel(root, handlers) {
   let fuAuto = false;                       // are the current values OURS, and therefore ours to clear?
   const fuTitleEl = root.querySelector("#cs-call-fu-title");
   const fuDueEl = root.querySelector("#cs-call-fu-due");
-  [fuTitleEl, fuDueEl].forEach((el) => { if (el) el.addEventListener("input", () => { fuTouched = true; fuAuto = false; }); });
+  // R145 · F7: on a phone the follow-up fields show once there is a follow-up (CSS reads .fu-open).
+  const fuShow = () => root.classList.toggle("fu-open", !!((fuTitleEl && fuTitleEl.value) || (fuDueEl && fuDueEl.value)));
+  [fuTitleEl, fuDueEl].forEach((el) => { if (el) el.addEventListener("input", () => { fuTouched = true; fuAuto = false; fuShow(); }); });
   const applyCallbackPrefill = (outcome) => {
     if (fuTouched || !fuTitleEl || !fuDueEl) return;
     if (CALLBACK_OUTCOMES.has(outcome)) {
@@ -17809,6 +17892,7 @@ function wireLogCallPanel(root, handlers) {
       fuDueEl.value = "";
       fuAuto = false;
     }
+    fuShow();
   };
   // Outcome chips: single-select, and clicking the active one clears it (no outcome prefix).
   const outcomeChips = root.querySelector("#cs-call-outcome-chips");
@@ -17828,6 +17912,7 @@ function wireLogCallPanel(root, handlers) {
     else d.setDate(d.getDate() + Number(b.dataset.days || 0));
     const due = root.querySelector("#cs-call-fu-due");
     if (due) due.value = weekendRollYmd(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`).date;
+    fuShow();
   }));
   const cancel = root.querySelector("#cs-call-cancel");
   if (cancel && h.onCancel) cancel.onclick = h.onCancel;
@@ -17870,19 +17955,26 @@ async function logCallSave(root, c, hooks) {
     // T1-6 — the follow-up lands on the case owner (or whoever the select names), not
     // automatically on whoever happened to take the call.
     const fuAssignee = (fuSel && fuSel.value) || c.assigned_to || user.id;
-    /* R143 · F5: a second unanswered call moves the open "Call again" task on this case; it does not stack another. */
+    /* R143 · F5 / R145: an unanswered call moves the case's open call task (its "Call again", else the call task
+       the adviser was working, which keeps its title and owner); it does not stack another. A lookup that fails
+       books nothing: the note is saved and the adviser is told. */
     let again = null;
     if (title === CALLBACK_TASK_TITLE && CALLBACK_OUTCOMES.has(outcome)) {
-      const { data: openAgain } = await db.from("case_tasks").select("id").eq("case_id", c.id).eq("title", title).is("done_at", null).limit(1);
-      again = (openAgain || [])[0] || null;
+      const { data: openTasks, error: lErr } = await db.from("case_tasks").select("id,title,assigned_to,due_date").eq("case_id", c.id).is("done_at", null);
+      if (lErr) {
+        dbFail("logCallSave", lErr, "Call logged, but the call-back task could not be booked — " + lErr.message);
+        return { noteBody, protRecorded, madeTask: false, task: null, userId: user.id, taskFailed: true };
+      }
+      again = (openTasks || []).find((t) => t.title === title) || (openTasks || []).find((t) => isCallTask(t.title) && t.due_date && t.due_date <= localDateStr()) || null;   // a call booked for a later date is another matter
     }
+    const moved = again && again.title !== title;
     const { data: inserted, error: tErr } = again
-      ? await db.from("case_tasks").update({ due_date: fuDue, assigned_to: fuAssignee }).eq("id", again.id).select().single()
+      ? await db.from("case_tasks").update(moved ? { due_date: fuDue } : { due_date: fuDue, assigned_to: fuAssignee }).eq("id", again.id).select().single()
       : await db.from("case_tasks")
         .insert({ case_id: c.id, title, due_date: fuDue, created_by: user.id, assigned_to: fuAssignee })
         .select().single();
     if (tErr) { dbFail("logCallSave", tErr); return null; }
-    task = { id: inserted ? inserted.id : "", title, due: fuDue, assignee: fuAssignee };
+    task = { id: inserted ? inserted.id : "", title: moved ? again.title : title, due: fuDue, assignee: moved ? again.assigned_to : fuAssignee, moved: !!again };
     if (h.onTask) h.onTask(task);
   }
   return { noteBody, protRecorded, madeTask: !!task, task, userId: user.id };
@@ -18410,7 +18502,11 @@ function caseKeptFolds(k) {
 }
 /* R90 · B — the sticky action row (the R65 · L1 block). */
 function renderCaseStickyActions(k) {
-  const { id, c, hasRetentionSuccessor, nextStage, csPhone } = k;
+  const { id, c, hasRetentionSuccessor, nextStage, csPhone, caseClient } = k;
+  // R145 · P5: 📞 dials, as it does on every list row; Log call is the labelled button.
+  const who = caseClient ? [caseClient.first_name, caseClient.last_name].filter(Boolean).join(" ") : "";
+  const dialHtml = ROW_ONE() && caseClient && caseClient.phone
+    ? `<a class="btn cs-dial-btn" id="cs-dial-btn" href="tel:${esc(String(caseClient.phone).replace(/[^\d+]/g, ""))}" title="Ring ${esc(who || "the client")} — ${esc(String(caseClient.phone).trim())}" aria-label="Ring ${esc(who || "the client")}"${callCtxAttr({ caseId: id, name: who })}>📞</a>` : "";
   return `
     ${id ? `<div class="cs-sticky-actions" id="cs-sticky-actions">
       
@@ -18419,7 +18515,7 @@ function renderCaseStickyActions(k) {
         
         ${c.stage === "completed" && c.rate_end_date && !hasRetentionSuccessor
           ? retentionToMeHtml(id, c) + `<button type="button" class="btn btn-retention" id="cs-retention-btn" title="Start retention case — create the follow-on case, the call task and a queued rate-end reminder" aria-label="Start retention case">${csPhone ? (retentionToMeHtml(id, c) ? "🔁" : "🔁 Retention") : "🔁 Start retention case"}</button>` : ""}
-        <button type="button" class="btn btn-primary cs-logcall-btn" id="cs-logcall-btn" title="Log call" aria-label="Log call">${csPhone ? "📞" : "📞 Log call"}</button>
+        ${dialHtml}<button type="button" class="btn btn-primary cs-logcall-btn" id="cs-logcall-btn" title="Log call" aria-label="Log call">${ROW_ONE() ? "Log call" : csPhone ? "📞" : "📞 Log call"}</button>
       </div>
       
       ${caseActionBarHtml(c, c.stage, c.case_kind, { heroesActive: !nextStage, retentionOnBar: c.stage === "completed" && !!c.rate_end_date && !hasRetentionSuccessor, menuLeadHtml: `
@@ -19147,6 +19243,8 @@ function buildCaseLogCallHooks(k, prependCaseTlNote) {
             const emptyT = tlist.querySelector(".empty");
             if (emptyT) emptyT.remove();
             const tid = task.id;
+            // R145: a moved call task is already listed; its old row goes so it is not shown twice.
+            if (task.moved) tlist.querySelectorAll('[data-act="doneTaskInCase"]').forEach((b) => { const r = (b.getAttribute("data-args") || "").includes(JSON.stringify(tid)) ? b.closest(".row-item") : null; if (r) r.remove(); });
             const trow = document.createElement("div");
             trow.className = "row-item";
             trow.style.padding = "7px 4px";
@@ -20448,7 +20546,7 @@ async function loadClients(filter = "", opts = {}) {
       name: { text: [c.last_name, c.first_name].filter(Boolean).join(", "), clientId: c.id },
       chips: [caseChip, propsChip].filter(Boolean),
       fact,
-      contact: c.phone ? { phone: c.phone, smsOptOut: !!c.sms_opt_out, first: c.first_name } : null,
+      contact: c.phone ? { phone: c.phone, smsOptOut: !!c.sms_opt_out, first: c.first_name, clientId: c.id, callName: [c.first_name, c.last_name].filter(Boolean).join(" ") } : null,
     });
     } catch (err) {
       clientSkipped++;
@@ -21949,7 +22047,7 @@ window.openClient = async function (id, focus, attempted, presetCaseId) {
   $("#modal").innerHTML = `
     
     <h3>${id ? esc([c.first_name, c.last_name].filter(Boolean).join(" ") || "Client details") : "New client"}${id ? " " + careChipsHtml(c, { id: "client-care-chips" }) : ""}</h3>
-    ${id && (c.phone || c.email) ? `<p class="panel-sub client-contact-line" style="margin-top:-8px;display:flex;gap:16px;flex-wrap:wrap;">${c.phone ? "📞 " + telLink(c.phone) : ""}${c.email ? "✉️ " + mailLink(c.email) : ""}</p>` : ""}
+    ${id && (c.phone || c.email || (ROW_ONE() && cases.length)) ? `<p class="panel-sub client-contact-line" style="margin-top:-8px;display:flex;gap:16px;flex-wrap:wrap;"${ROW_ONE() && cases.length ? ' data-logcall="1"' : ""}>${clientContactLineHtml(c, ROW_ONE() && cases.length)}</p>` : ""}
     ${lastContactHtml}
     ${advocacyHtml}
     
@@ -22137,6 +22235,8 @@ window.openClient = async function (id, focus, attempted, presetCaseId) {
     if (tlSel) tlSel.addEventListener("change", () => { if (tlSel.value) tlSel.classList.remove("tl-case-unset"); });
     const logcallChip = $("#tl-logcall-chip");
     if (logcallChip) logcallChip.onclick = async () => {
+      // R145 · P5: in real mode the call is logged here, over the client record; no jump to the case.
+      if (ROW_ONE()) { const sel = $("#tl-case"); return window.clientLogCall(id, (sel && sel.value) || (defaultCase && defaultCase.id) || null); }
       const targetCaseId = tlResolveTarget("call");
       if (!targetCaseId) return;
       closeModal();
@@ -27274,7 +27374,7 @@ const PALETTE_VERBS = [
   function quickHtml(type, row) {
     if (!ROW_ONE()) return "";
     const b = (what, label) => `<button type="button" class="btn btn-sm" data-quick="${what}">${label}</button>`;
-    const tel = type === "client" && row.phone ? `<a class="btn btn-sm" data-quick="call" href="tel:${esc(String(row.phone).replace(/[^\d+]/g, ""))}">Call</a>` : "";
+    const tel = type === "client" && row.phone ? `<a class="btn btn-sm" data-quick="call" href="tel:${esc(String(row.phone).replace(/[^\d+]/g, ""))}"${callCtxAttr({ clientId: row.id, name: [row.first_name, row.last_name].filter(Boolean).join(" ") })}>Call</a>` : "";
     return `<span class="pr-quick" hidden>${type === "case" ? b("logcall", "Log call") + b("task", "Add task") + b("appt", "Book") : tel + b("appt", "Book")}</span>`;
   }
   async function runQuick(item, what) {
@@ -27669,6 +27769,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r144";   // R89
+window.__nxTag_app = "r145";   // R89
 
 init();
