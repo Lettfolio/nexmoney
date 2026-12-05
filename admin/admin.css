@@ -818,7 +818,7 @@ main input:focus, main select:focus, main textarea:focus,
 .settings-grid input:disabled, .settings-grid select:disabled { background: var(--light); color: var(--muted); cursor: default; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
 .settings-details + .settings-details { margin-top: 18px; }
-.saved-msg { color: var(--green); font-weight: 600; margin-left: 12px; }
+.saved-msg { color: var(--green); font-weight: 600; margin-left: 12px; } .unsaved-msg { margin-left: 12px; padding: 1px 8px; border: 1px solid var(--red); border-radius: 999px; background: none; color: var(--red); font: inherit; font-weight: 600; cursor: pointer; }   /* R144 · S1 */
 .error { color: var(--red); font-size: 13px; margin-top: 10px; }
 
 /* ---------- Notes ---------- */
