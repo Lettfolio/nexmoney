@@ -110,6 +110,15 @@ const J = (x) => JSON.stringify(x);
   await p.evaluate(() => { window.__dead = null; document.querySelector("#client-form .unsaved-msg").click(); }); await p.waitForTimeout(1200);
   t = await mark("#client-form", "phone");
   ok("B2 · retry saves it", t.mark === null && t.flag === null && t.tick, J(t));
+  // A close that is still waiting on a save must not act on the record opened after it.
+  t = await p.evaluate(async () => { const ids = (await window.__mockDb.from("clients").select("id").limit(3)).data.map((r) => r.id); return ids; });
+  await p.evaluate(() => window.closeModal()); await p.waitForTimeout(500);
+  await p.evaluate((id) => window.openClient(id), t[0]); await p.waitForTimeout(1300);
+  await p.evaluate(() => { document.querySelector("#client-form").nxChain = new Promise((r) => setTimeout(r, 1000)); });
+  await p.click("#modal .modal-close"); await p.waitForTimeout(250);
+  await p.evaluate((id) => window.openClient(id), t[1]); await p.waitForTimeout(2200);
+  const late = await p.evaluate(() => ({ open: document.querySelector("#modal").checkVisibility(), hash: location.hash, app: !document.querySelector("#app-view").classList.contains("hidden") }));
+  ok("B3 · a close still waiting on a save does not close the record opened after it", late.open && late.hash === "#client/" + t[1] && late.app, J(late));
   ok("Z · no page errors", errs.length === 0, errs.join(" | "));
   await b.close(); console.log(`\nr144_keep_the_figure: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

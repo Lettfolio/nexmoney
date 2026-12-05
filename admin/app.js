@@ -27113,11 +27113,16 @@ async function closeModalGuarded() {
   if (typing && typing.form && typing.form.dataset.autosave) typing.blur();
   /* R144 · S1: …and wait for that write, so one that fails is asked about here, on the record, not announced by a
      toast after the record has gone. A write still out after four seconds counts as unsaved: the same question. */
-  const saving = $("#modal form[data-autosave]");
+  const saving = $("#modal form[data-autosave]"), was = currentModal;
   if (saving && saving.nxChain) {
+    /* The wait hands the page back to the user. If, by the time it ends, this record has gone or another has been
+       opened in its place, there is nothing left for this close to do — going Back now would close the new one. */
+    const gone = () => currentModal !== was || !saving.isConnected || $("#modal-backdrop").classList.contains("hidden");
     const slow = await Promise.race([saving.nxChain.then(() => false), new Promise((r) => setTimeout(() => r(true), 4000))]);
-    if (slow && saving.isConnected) {
+    if (gone()) return;
+    if (slow) {
       if (!(await confirmDiscard("this record — a save has not finished"))) return;
+      if (gone()) return;
       modalDiscardOk = true;   // asked and answered: neither the Back handler nor the check below asks again
     }
   }

@@ -17,4 +17,4 @@ Round 2 of the December 2026 review (project doc `claude/crm-ui-review-2026-12`)
 
 Not changed: the client record's own after-save refresh (alert check + client list), and the "changed again underneath" messages.
 
-Tests: `tests/r144_keep_the_figure.js` (22). Eight tags → r144.
+Tests: `tests/r144_keep_the_figure.js` (23). Eight tags → r144.
