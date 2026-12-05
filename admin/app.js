@@ -4361,14 +4361,14 @@ window.addEventListener("popstate", (e) => {
        write is out, put the entry back and hand over to the guarded close, which waits for it and asks if it fails. */
     const typing = document.activeElement, af = $("#modal form[data-autosave]");
     if (af && typing && typing.form === af) typing.blur();
-    if (af && af.nxPending > 0) {
+    if (af && af.nxPending > 0 && !modalDiscardOk) {
       histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));
       closeModalGuarded();
       return;
     }
     /* R74 · B3: the house dialog is a PROMISE and popstate is synchronous, so the order flips: re-push the
        entry FIRST, then ask. "Discard changes" then closes through closeModal()… */
-    if (hasUnsavedModalEdits()) {
+    if (hasUnsavedModalEdits() && !modalDiscardOk) {
       histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));   // R87 · B4 — the record's own hash
       confirmDiscard("this record").then((discard) => { if (discard) closeModal(); });
       return;
@@ -12574,6 +12574,7 @@ function autosaveSaved(form, cols) {
 window.addEventListener("online", () => document.querySelectorAll("form[data-unsaved]").forEach((f) => f.dispatchEvent(new Event("change", { bubbles: true }))));
 /* R144 · S3: a field saved inside a record marks the pages behind it stale; they reload once, when it closes. */
 let behindStale = false;
+let modalDiscardOk = false;   // R144 · S1: "Discard changes" was pressed on the slow-save question; cleared by closeModal
 function reloadBehind() {
   behindStale = false;
   loadPipeline(); loadDashboard();
@@ -27061,6 +27062,7 @@ window.closeModal = function () {
   // alone left a dead entry, so the first Back after a Save/Cancel appeared to do nothing.
   const ownedEntry = !!currentModal && !closingFromPopstate;
   $("#modal-backdrop").classList.add("hidden");
+  modalDiscardOk = false;
   if (behindStale) reloadBehind();   // R144 · S3
   if (modalPrevFocus && typeof modalPrevFocus.focus === "function") modalPrevFocus.focus();
   modalPrevFocus = null;
@@ -27114,14 +27116,17 @@ async function closeModalGuarded() {
   const saving = $("#modal form[data-autosave]");
   if (saving && saving.nxChain) {
     const slow = await Promise.race([saving.nxChain.then(() => false), new Promise((r) => setTimeout(() => r(true), 4000))]);
-    if (slow && saving.isConnected && !(await confirmDiscard("this record — a save has not finished"))) return;
+    if (slow && saving.isConnected) {
+      if (!(await confirmDiscard("this record — a save has not finished"))) return;
+      modalDiscardOk = true;   // asked and answered: neither the Back handler nor the check below asks again
+    }
   }
   // BUILD 7a — for a history-tracked modal, close via Back so the pushed entry is popped and history
   // stays in sync; the popstate handler runs the dirty guard (and re-pushes if the user cancels).
   if (currentModal) { history.back(); return; }
   // R74 · B3 — the house dialog replaces confirm(DISCARD_PROMPT). Same predicate, same outcome:
   // "Keep editing" leaves the modal exactly as it was, "Discard changes" closes it.
-  if (hasUnsavedModalEdits() && !(await confirmDiscard("this record"))) return;
+  if (!modalDiscardOk && hasUnsavedModalEdits() && !(await confirmDiscard("this record"))) return;
   closeModal();
 }
 $("#modal-backdrop").addEventListener("click", (e) => { if (e.target === $("#modal-backdrop")) closeModalGuarded(); });

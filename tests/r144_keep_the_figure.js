@@ -71,6 +71,13 @@ const J = (x) => JSON.stringify(x);
   t = await p.evaluate(() => document.querySelectorAll("#case-form .unsaved-msg").length);
   ok("A12 · and it saves once the connection is back", t === 0, String(t));
 
+  await p.evaluate(() => { window.__slow = true; }); await p.fill('#case-form [name="loan_amount"]', "155555"); await p.keyboard.press("Escape"); await p.waitForTimeout(4600);
+  await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Discard changes").click()); await p.waitForTimeout(900);
+  t = await p.evaluate(() => ({ closed: !document.querySelector("#modal").checkVisibility(), ask: /Discard your unsaved changes/.test(document.body.innerText), hash: location.hash }));
+  ok("A12b · \"Discard changes\" on that question closes the record at once and does not ask again", t.closed && !t.ask && !/^#case\//.test(t.hash), J(t));
+  await p.waitForTimeout(4200); t = await p.evaluate(() => /Discard your unsaved changes/.test(document.body.innerText));
+  ok("A12c · …nor four seconds later", t === false);
+  await p.evaluate(() => { window.__slow = false; }); await p.waitForTimeout(1800); await openCase();
   await p.evaluate(() => { window.__dead = "cases"; }); await p.fill('#case-form [name="loan_amount"]', "177777");
   await p.goBack().catch(() => {}); await p.waitForTimeout(1200);
   t = await p.evaluate(() => ({ record: document.querySelector("#modal").checkVisibility(), ask: /Discard your unsaved changes/.test(document.body.innerText), value: (document.querySelector('#case-form [name="loan_amount"]') || {}).value, hash: location.hash }));
