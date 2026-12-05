@@ -1354,6 +1354,7 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
        AFTER the one for the time now in the field (15:00) and paint a clash for a slot that is free… */
     if (mySeq !== apptClashSeq) return;   // R83
     if (!clash) { apptClashEl.classList.add("hidden"); apptClashEl.textContent = ""; return; }
+    apptClashEl.dataset.clash = String(clash.id);
     apptClashEl.textContent = `⚠ Clashes with ${apptClashPhrase(clash)} — ${staffName(staffId)} is already booked. You can still save this; the diary will show both, flagged.`;
     apptClashEl.classList.remove("hidden");
   };
@@ -1419,7 +1420,10 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
     let savedOverClash = null;
     if (row.staff_id) {
       savedOverClash = await apptClashFor(row.staff_id, startAt, new Date(row.ends_at), id);
-      if (savedOverClash && !(await askConfirm(`${staffName(row.staff_id)} already has ${apptClashPhrase(savedOverClash)}.\n\nThis appointment overlaps it. Book anyway?`))) return;
+      /* R147 · D8: one warning. If the form is already showing the clash notice for this very appointment, the
+         booker has been told; Save does not ask the same question again. */
+      const told = ROW_ONE() && apptClashEl && !apptClashEl.classList.contains("hidden") && apptClashEl.dataset.clash === String(savedOverClash && savedOverClash.id);
+      if (savedOverClash && !told && !(await askConfirm(`${staffName(row.staff_id)} already has ${apptClashPhrase(savedOverClash)}.\n\nThis appointment overlaps it. Book anyway?`))) return;
     }
     /* R12b · W-17: the outcome rides on the SAME write as everything else on the form, so a Save is one round
        trip and the two can never end up half-applied. */
@@ -1495,4 +1499,4 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
 
 /* R90 · F: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_diary = "r146";   // R89 — the CTO bumps all seven together at each gate
+window.__nxTag_diary = "r147";   // R89 — the CTO bumps all seven together at each gate

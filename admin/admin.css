@@ -198,7 +198,7 @@ h2 { color: var(--dark); font-size: 18px; font-weight: 700; letter-spacing: -0.0
 
 /* ---------- Main layout ---------- */
 /* Gave <main> 88px (mobile: 148px) of bottom padding purely so the last row on a page could clear the FIXED Ask-AI pill. */
-main { flex: 1; min-width: 0; max-width: 1400px; margin: 0 auto; padding: 28px 32px 40px; }
+main { flex: 1; min-width: 0; max-width: 1400px; margin: 0 auto; padding: 28px 32px 40px; } main:has(#page-pipeline:not(.hidden) #table-wrap:not(.hidden) #pipe-table) { max-width: none; }   /* R147 · D5: the table view uses the screen it has */
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .page-head h2 { margin: 0; white-space: nowrap; }
 #page-diary .page-tools select, #board-views, #board-search { max-width: 160px; }
