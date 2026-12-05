@@ -18,8 +18,8 @@ Everything visible is real mode only (`ROW_ONE()`), except the three phone-width
 
 **P4 (part) — the case record on a phone.** The tab strip stays under the close bar when the record is scrolled. A received document is one block with its buttons beside it (148px → 94px). *Not done:* the contact icons beside the name in place of the two text lines; a document still waiting keeps its three buttons on their own line.
 
-**P6 — a new appointment.** Opens on the adviser's next free half-hour (09:00–18:00, working days; twelve slots tried) instead of 10:00 today. On a touch screen no field takes the cursor, so the keyboard stays down. Today / Tomorrow / +1 week chips under the date.
+**P6 — a new appointment.** Opens on the adviser's next free half-hour (09:00–18:00, working days; their next eight days are read once and every slot offered as free has been checked) instead of 10:00 today. On a touch screen no field takes the cursor, so the keyboard stays down. Today / Tomorrow / +1 week chips under the date.
 
 **Carried from R145's review.** The marker that stops a call note being filed twice is kept for the browser tab (`sessionStorage`, with the day), so it survives a refresh between the failed task write and the retry.
 
-Tests: `tests/r146_phone_and_leads.js` (36). Eight tags → r146.
+Tests: `tests/r146_phone_and_leads.js` (37). Eight tags → r146.

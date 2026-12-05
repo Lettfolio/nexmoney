@@ -1105,7 +1105,9 @@ async function apptClashFor(staffId, startAt, endAt, excludeId) {
    underneath — so booking a fact find while reading a case cost the case, its scroll position and the train of
    thought that started the booking. … */
 /* R146 · P6: the first half-hour from now, inside 09:00–18:00 on a working day, that does not double-book this
-   adviser. Twelve slots are tried; a read that fails just returns the slot it was trying. */
+   adviser. ONE read of their next eight days, then the slots are walked in memory, so a slot returned as free has
+   been checked however full the diary is. If the read fails, or eight days hold nothing free, the first slot is
+   offered and the form's own clash notice says what it collides with. */
 async function apptNextFree(staffId, mins) {
   const d = new Date(); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() < 30 ? 30 : 60);
   const intoHours = () => {
@@ -1113,13 +1115,24 @@ async function apptNextFree(staffId, mins) {
     if (d.getHours() >= 18) { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
     while (d.getDay() === 0 || d.getDay() === 6) { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
   };
-  for (let i = 0; i < 12; i++) {
-    intoHours();
-    try { if (!(await apptClashFor(staffId, d, new Date(d.getTime() + (mins || 60) * 60000), null))) break; } catch (_) { break; }
-    d.setMinutes(d.getMinutes() + 30);
-  }
   intoHours();
-  return d;
+  const first = new Date(d);
+  if (!staffId) return first;
+  const from = new Date(first); from.setDate(from.getDate() - 1);
+  const to = new Date(first); to.setDate(to.getDate() + 8);
+  let booked;
+  try {
+    const { data, error } = await db.from("appointments").select("id,title,starts_at,ends_at,staff_id").eq("staff_id", staffId).gte("starts_at", from.toISOString()).lt("starts_at", to.toISOString());
+    if (error) return first;
+    booked = data || [];
+  } catch (_) { return first; }
+  while (d < to) {
+    const mine = { staff_id: staffId, starts_at: d.toISOString(), ends_at: new Date(d.getTime() + (mins || 60) * 60000).toISOString() };
+    if (!booked.some((o) => apptOverlaps(mine, o))) return d;
+    d.setMinutes(d.getMinutes() + 30);
+    intoHours();
+  }
+  return first;
 }
 window.openApptFromCase = function (apptId, caseId) { return window.openAppt(apptId, {}, { returnCaseId: caseId }); };
 window.openAppt = async function (id, presets = {}, openOpts = {}) {
