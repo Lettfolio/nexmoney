@@ -112,10 +112,15 @@ try {
 let dbWriteSeq = 0;
 const READ_ONLY_RPC = /^(get_|has_|find_|my_role$|session_ok$)/;
 function fnFetch(url, opts) { dbWriteSeq++; return fetch(url, opts); }
+/* R143 · S2: a dropped connection reads as one plain sentence, never "TypeError: Failed to fetch". */
+const NET_FAIL_RE = /failed to fetch|networkerror|load failed|network request failed/i;
+/** @param {any} e @returns {boolean} */
+function isNetFail(e) { return !!e && NET_FAIL_RE.test(String((typeof e === "object" && e.message) || e)); }
 function dbFail(where, error, msg) {
   try { todayFresh = null; } catch (_) { /* app.js not evaluated yet */ }   // R138: a failed read is not a page worth keeping
   const m = error && typeof error === "object" ? error.message : error;
   try { logClientError("caught", m == null ? "(no message)" : String(m), { where: where || "", stack: error && error.stack, quiet: true }); } catch (_) { /* logging must never block the toast */ }
+  if (isNetFail(error)) return toast("No connection — that didn't go through. Check the signal and try again.");
   return toast(msg != null ? msg : "Error: " + m);
 }
 window.dbFail = dbFail;
@@ -131,6 +136,8 @@ const esc = (s) => (s == null ? "" : String(s).replace(/[&<>"']/g, (c) => ({ "&"
    as an inline handler saw them. error/toggle do not bubble: caught in capture, on the element itself only. */
 /** @type {Set<string>} */
 const actWarned = new Set();
+/** @type {WeakSet<Element>} */
+const actBusy = new WeakSet();
 /** @param {Element} el @param {Event} ev @returns {any[]} */
 function actArgs(el, ev) {
   const raw = el.getAttribute("data-args");
@@ -153,7 +160,15 @@ function actRun(el, ev) {
     return;
   }
   try { Object.defineProperty(ev, "currentTarget", { value: el, configurable: true }); } catch (_) { /* best effort */ }
-  fn.apply(el, actArgs(el, ev));
+  /* R143 · S8: a second press while the first is still at work is ignored (a double tap wrote two tasks). Clicks
+     only; the hold lets go when the handler settles, or after 8 s for one that never does. */
+  if (ev.type === "click" && actBusy.has(el)) return;
+  const out = fn.apply(el, actArgs(el, ev));
+  if (ev.type !== "click" || !out || typeof out.then !== "function") return;
+  actBusy.add(el);
+  const free = () => { actBusy.delete(el); };
+  const t = setTimeout(free, 8000);
+  out.then(() => { clearTimeout(t); free(); }, (/** @type {any} */ e) => { clearTimeout(t); free(); throw e; });
 }
 /** @param {Event} ev */
 function actDispatch(ev) {
@@ -378,4 +393,4 @@ async function readAll(q, opts) {
 /* R81 · A3 — deploy handshake stamp. Every round that edits ANY of index.html / core.js /
    reports-money.js / app.js bumps the tag IN ALL FOUR PLACES (see nxCheckBuildTags in app.js). */
 // @ts-ignore -- R94 · B4: window.__nxTag_* is the build-tag handshake; Window has no typing for it.
-window.__nxTag_core = "r141";   // R89
+window.__nxTag_core = "r143";   // R89
