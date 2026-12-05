@@ -4370,7 +4370,7 @@ window.addEventListener("popstate", (e) => {
        entry FIRST, then ask. "Discard changes" then closes through closeModal()… */
     if (hasUnsavedModalEdits() && !modalDiscardOk) {
       histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));   // R87 · B4 — the record's own hash
-      confirmDiscard("this record").then((discard) => { if (discard) closeModal(); });
+      confirmDiscard("this record").then((discard) => { if (discard) { modalDiscarded = true; closeModal(); } });
       return;
     }
     closingFromPopstate = true;             // the entry is already gone — closeModal must not pop again
@@ -12559,6 +12559,7 @@ function autosaveUnsaved(form, cols) {
     b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); retry(); });
     lab.insertBefore(b, lab.firstElementChild);
   });
+  form.nxDoubt = form.nxDoubt || new Set(); cols.forEach((n) => form.nxDoubt.add(n));
   const first = !form.dataset.unsaved;
   form.dataset.unsaved = "1";
   clearTimeout(form.nxRetryT);
@@ -12566,7 +12567,11 @@ function autosaveUnsaved(form, cols) {
   if (form.nxRetries <= 3) form.nxRetryT = setTimeout(retry, 8000 * form.nxRetries);
   return first;
 }
+/* A write that failed on the network may still have landed. Until a write of that field succeeds its saved value
+   is in doubt, so it is sent again even when the box has been put back to what it was. */
+const autosaveDoubt = (form, n) => !!form.nxDoubt && form.nxDoubt.has(n);
 function autosaveSaved(form, cols) {
+  if (form.nxDoubt) (cols || [...form.nxDoubt]).forEach((n) => form.nxDoubt.delete(n));
   form.querySelectorAll(".unsaved-msg").forEach((b) => { if (!cols || cols.includes(b.dataset.col)) b.remove(); });
   if (form.querySelector(".unsaved-msg")) return;
   delete form.dataset.unsaved; form.nxRetries = 0; clearTimeout(form.nxRetryT);
@@ -12574,7 +12579,8 @@ function autosaveSaved(form, cols) {
 window.addEventListener("online", () => document.querySelectorAll("form[data-unsaved]").forEach((f) => f.dispatchEvent(new Event("change", { bubbles: true }))));
 /* R144 · S3: a field saved inside a record marks the pages behind it stale; they reload once, when it closes. */
 let behindStale = false;
-let modalDiscardOk = false;   // R144 · S1: "Discard changes" was pressed on the slow-save question; cleared by closeModal
+let modalDiscardOk = false;   // R144 · S1: "Close anyway" was pressed on the slow-save question; cleared by closeModal
+let modalDiscarded = false;   // R144 · S1: "Discard changes" was pressed; closeModal retires the form
 function reloadBehind() {
   behindStale = false;
   loadPipeline(); loadDashboard();
@@ -12617,7 +12623,7 @@ async function saveCaseFields(k, form, base) {
   const strip = $("#signedout-strip");
   if (strip && !strip.classList.contains("hidden")) return;   // signed out: the edit stays in the form and goes with the next one
   const now = caseFormRow(form), row = {};
-  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n])) row[n] = now[n]; });
+  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n]) || autosaveDoubt(form, n)) row[n] = now[n]; });
   if (!Object.keys(row).length) return autosaveSaved(form, null);
   const lostWrite = (error) => { if (autosaveUnsaved(form, Object.keys(row))) dbFail("caseAutosave", error); };
   const back = (n) => {
@@ -12771,7 +12777,7 @@ async function saveClientFields(k, form, base) {
   const strip = $("#signedout-strip");
   if (strip && !strip.classList.contains("hidden")) return;   // signed out: the edit stays in the form and goes with the next one
   const now = clientFormRow(form), row = {};
-  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n])) row[n] = now[n]; });
+  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n]) || autosaveDoubt(form, n)) row[n] = now[n]; });
   if (!Object.keys(row).length) return autosaveSaved(form, null);
   const lostWrite = (error) => { if (autosaveUnsaved(form, Object.keys(row))) dbFail("clientAutosave", error); };
   const field = (n) => form.elements[n];
@@ -27064,9 +27070,11 @@ window.closeModal = function () {
   // alone left a dead entry, so the first Back after a Save/Cancel appeared to do nothing.
   const ownedEntry = !!currentModal && !closingFromPopstate;
   $("#modal-backdrop").classList.add("hidden");
-  /* R144 · S1: a closed record's form stays in the page until the next one is drawn. Anything it still had waiting
-     was either saved or knowingly discarded — no timer, "online" event or queued write may send it now. */
-  document.querySelectorAll("#modal form[data-autosave]").forEach((f) => { f.nxClosed = true; clearTimeout(f.nxRetryT); delete f.dataset.unsaved; });
+  /* R144 · S1: a closed record's form stays in the page until the next one is drawn. After "Discard changes"
+     nothing it still had waiting may be sent — no timer, "online" event or queued write. Any other close
+     (a button that opens something else) leaves a queued save to finish: nobody asked for it to be dropped. */
+  if (modalDiscarded) document.querySelectorAll("#modal form[data-autosave]").forEach((f) => { f.nxClosed = true; clearTimeout(f.nxRetryT); delete f.dataset.unsaved; });
+  modalDiscarded = false;
   modalDiscardOk = false;
   if (behindStale) reloadBehind();   // R144 · S3
   if (modalPrevFocus && typeof modalPrevFocus.focus === "function") modalPrevFocus.focus();
@@ -27137,7 +27145,7 @@ async function closeModalGuarded() {
   if (currentModal) { history.back(); return; }
   // R74 · B3 — the house dialog replaces confirm(DISCARD_PROMPT). Same predicate, same outcome:
   // "Keep editing" leaves the modal exactly as it was, "Discard changes" closes it.
-  if (!modalDiscardOk && hasUnsavedModalEdits() && !(await confirmDiscard("this record"))) return;
+  if (!modalDiscardOk && hasUnsavedModalEdits()) { if (!(await confirmDiscard("this record"))) return; modalDiscarded = true; }
   closeModal();
 }
 $("#modal-backdrop").addEventListener("click", (e) => { if (e.target === $("#modal-backdrop")) closeModalGuarded(); });

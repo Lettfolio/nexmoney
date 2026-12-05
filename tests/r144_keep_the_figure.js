@@ -18,7 +18,8 @@ const J = (x) => JSON.stringify(x);
     window.__dead = null; window.__calls = [];
     const from = db.from.bind(db), rpc = db.rpc.bind(db), lost = { data: null, error: { message: "TypeError: Failed to fetch" } };
     db.rpc = (n, a) => { window.__calls.push("rpc:" + n); return rpc(n, a); };
-    db.from = (t) => { window.__calls.push("from:" + t); const q = from(t); if (window.__dead === t) q.update = () => ({ eq: () => ({ eq: () => ({ select: () => Promise.resolve(lost) }) }) }); return q; };
+    window.__updates = [];
+    db.from = (t) => { window.__calls.push("from:" + t); const q = from(t), u = q.update.bind(q); q.update = (row) => { window.__updates.push([t, row]); return window.__dead === t ? { eq: () => ({ eq: () => ({ select: () => Promise.resolve(lost) }) }) } : u(row); }; return q; };
     window.__toasts = []; new MutationObserver(() => { const x = document.querySelector("#toast").textContent.trim(); if (x && window.__toasts[window.__toasts.length - 1] !== x) window.__toasts.push(x); }).observe(document.querySelector("#toast"), { childList: true, subtree: true, characterData: true });
   });
   const openCase = async () => { await p.evaluate(() => window.nav("pipeline")); await p.waitForTimeout(900); await p.evaluate(() => { const a = [...document.querySelectorAll("#page-pipeline button")].find((x) => x.textContent.trim() === "All"); if (a) a.click(); }); await p.waitForTimeout(600); await p.evaluate(() => document.querySelector("#board .card").click()); await p.waitForTimeout(1500); await p.evaluate(() => [...document.querySelectorAll("#modal .rec-tabs > button")].find((x) => x.dataset.tab === "details").click()); await p.waitForTimeout(500); };
@@ -99,6 +100,16 @@ const J = (x) => JSON.stringify(x);
   ok("A15 · a discarded figure is never written afterwards — not when the connection returns, not by a late retry", t.closed && t.db !== 144444 && t.flag === null, J(t));
   await openCase();
 
+  // A failed write may have landed all the same: putting the box back must still send the original value.
+  const orig = await p.inputValue('#case-form [name="term_years"]');
+  await p.evaluate(() => { window.__dead = "cases"; }); await type('#case-form [name="term_years"]', "33");
+  await p.evaluate(() => { window.__dead = null; window.__updates.length = 0; }); await type('#case-form [name="term_years"]', orig);
+  t = await p.evaluate(() => ({ sent: window.__updates.filter((u) => u[0] === "cases" && "term_years" in u[1]).map((u) => u[1].term_years), marks: document.querySelectorAll("#case-form .unsaved-msg").length }));
+  ok("A16 · a failed field put back to its old value is still written, so the database cannot keep the lost one", t.sent.length === 1 && String(t.sent[0] ?? "") === String(orig === "" ? "" : Number(orig)) && t.marks === 0, J(t) + " orig=" + orig);
+  await p.evaluate(() => { window.__updates.length = 0; }); await p.focus('#case-form [name="term_years"]'); await p.keyboard.press("Tab"); await p.waitForTimeout(500);
+  t = await p.evaluate(() => window.__updates.length);
+  ok("A17 · once that write has succeeded the field is no longer resent", t === 0, String(t));
+
   console.log("§C — the pages behind the record");
   await p.evaluate(() => { window.__calls.length = 0; }); await type('#case-form [name="loan_amount"]', "205000"); await p.waitForTimeout(1300);
   t = await p.evaluate(() => ({ n: window.__calls.length, briefing: window.__calls.filter((c) => c === "rpc:get_briefing").length, calls: [...new Set(window.__calls)] }));
@@ -129,6 +140,16 @@ const J = (x) => JSON.stringify(x);
   await p.evaluate((id) => window.openClient(id), t[1]); await p.waitForTimeout(2200);
   const late = await p.evaluate(() => ({ open: document.querySelector("#modal").checkVisibility(), hash: location.hash, app: !document.querySelector("#app-view").classList.contains("hidden") }));
   ok("B3 · a close still waiting on a save does not close the record opened after it", late.open && late.hash === "#client/" + t[1] && late.app, J(late));
+  // A close that is not a discard (a button that opens something else) must let a queued save finish.
+  await p.evaluate(() => window.closeModal()); await p.waitForTimeout(500);
+  await p.evaluate((id) => window.openClient(id), t[2]); await p.waitForTimeout(1300);
+  await p.evaluate(() => [...document.querySelectorAll("#modal .rec-tabs > button")].find((x) => x.dataset.tab === "details").click()); await p.waitForTimeout(400);
+  await p.evaluate(() => { const from = db.from; let n = 0; db.from = (tb) => { const q = from(tb); if (tb === "clients" && n++ === 0 && q.update) { const u = q.update; q.update = (row) => { const real = u(row); return { eq: (a, b) => ({ eq: (c, d) => ({ select: () => new Promise((r) => setTimeout(() => real.eq(a, b).eq(c, d).select().then(r), 900)) }) }) }; }; } return q; }; });
+  await p.fill('#client-form [name="address"]', "1 Slow Lane"); await p.keyboard.press("Tab"); await p.waitForTimeout(100);
+  await p.fill('#client-form [name="notes"]', "Queued behind the slow one"); await p.keyboard.press("Tab"); await p.waitForTimeout(100);
+  await p.evaluate(() => window.closeModal()); await p.waitForTimeout(2600);
+  const q = await p.evaluate(async (id) => (await window.__mockDb.from("clients").select("address,notes").eq("id", id).single()).data, t[2]);
+  ok("B4 · a plain close (not a discard) lets a queued save finish", q.address === "1 Slow Lane" && q.notes === "Queued behind the slow one", J(q));
   ok("Z · no page errors", errs.length === 0, errs.join(" | "));
   await b.close(); console.log(`\nr144_keep_the_figure: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

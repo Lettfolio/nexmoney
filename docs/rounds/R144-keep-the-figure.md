@@ -17,4 +17,8 @@ Round 2 of the December 2026 review (project doc `claude/crm-ui-review-2026-12`)
 
 Not changed: the client record's own after-save refresh (alert check + client list), and the "changed again underneath" messages.
 
-Tests: `tests/r144_keep_the_figure.js` (25). Eight tags → r144.
+Tests: `tests/r144_keep_the_figure.js` (28). Eight tags → r144.
+
+Added after review on the pull request:
+- Only "Discard changes" retires a record's form (`modalDiscarded`). Any other close — a button that opens something else — lets a queued save finish.
+- A field whose write failed on the network is "in doubt" (`form.nxDoubt`): the write may have landed. It is sent again until a write of it succeeds, even when the box has been put back to its old value.
