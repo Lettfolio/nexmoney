@@ -141,7 +141,7 @@ async function loadDiaryTasks(fromYmd, toYmd, who) {
   /* `who` is the diary's own person filter, applied to the task's assigned_to. An UNASSIGNED task is nobody's
      Thursday, so it is not drawn into somebody's filtered diary — it still shows in Everyone… */
   const rows = await softRows(db.from("case_tasks")
-    .select("id,title,due_date,case_id,assigned_to")
+    .select("id,title,due_date,case_id,assigned_to,cases(client_id,clients!client_id(first_name,last_name))")   // R143 · F16: whose task it is
     .is("done_at", null)
     .gte("due_date", fromYmd).lt("due_date", toYmd)
     .order("due_date")
@@ -183,9 +183,11 @@ function diaryTasksByDay(rows) {
    task called "Chase Skipton for the DIP decision on the Bryanstone flat" is useless cut to "Chase Skipton… */
 function diaryTaskChipHtml(t, todayStr) {
   const overdue = t.due_date && t.due_date < todayStr;
-  const tip = `Task${overdue ? " (overdue)" : ""}: ${t.title || "(untitled)"}${t.assigned_to ? " · " + staffName(t.assigned_to) : " · unassigned"}. Click to open the case.`;
+  // R143 · F16: two "Call client re documents" on one day are two different clients — the name leads the line.
+  const cl = t.cases && t.cases.clients, who = ROW_ONE() && cl ? [cl.first_name, cl.last_name].filter(Boolean).join(" ") : "";
+  const tip = `Task${overdue ? " (overdue)" : ""}: ${who ? who + " — " : ""}${t.title || "(untitled)"}${t.assigned_to ? " · " + staffName(t.assigned_to) : " · unassigned"}. Click to open the case.`;
   const click = t.case_id ? ` data-stop ${actAttr("openCase", t.case_id)}` : "";
-  return `<div class="diary-task${overdue ? " overdue" : ""}${t.case_id ? "" : " no-case"}" title="${esc(tip)}"${click}><span class="dt-mark">☑</span><span class="dt-title">${esc(t.title || "(untitled task)")}</span></div>`;
+  return `<div class="diary-task${overdue ? " overdue" : ""}${t.case_id ? "" : " no-case"}" title="${esc(tip)}"${click}><span class="dt-mark">☑</span>${who ? `<span class="dt-who">${esc(who)}</span>` : ""}<span class="dt-title">${esc(t.title || "(untitled task)")}</span></div>`;
 }
 /* R125 · B8: two or more tasks due on a day show as ONE count that opens to the chips; one task stays a chip.
    Reverses R12b · W-18's always-open row on Daniel's yes (21 Nov): the row pushed the lanes down the page. */
@@ -1450,4 +1452,4 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
 
 /* R90 · F: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_diary = "r141";   // R89 — the CTO bumps all seven together at each gate
+window.__nxTag_diary = "r143";   // R89 — the CTO bumps all seven together at each gate

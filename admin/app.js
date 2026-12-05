@@ -706,7 +706,32 @@ document.addEventListener("click", (e) => {
   document.querySelectorAll("details.row-one[open]").forEach((d) => { if (d !== own) d.open = false; });
   if (own && t.closest(".row-more-body") && t.closest("button, a") && !t.closest(".row-more-body details")) own.open = false;
 }, true);   // capture: the menu is a data-stop barrier, which ends the bubble before any later document listener
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll("details.row-one[open]").forEach((d) => { d.open = false; }); });
+/* R143 · F2: Escape closes the innermost open menu and hands focus back to its button. It stops there: the
+   record's own Escape listener (registered later) must not also close the record under the menu. */
+function escCloseMenu() {
+  const menu = document.querySelector(".more-actions-menu:not(.hidden)");
+  if (menu) {
+    menu.classList.add("hidden");
+    const t = menu.parentElement && menu.parentElement.querySelector(".more-actions-toggle");
+    if (t) { t.setAttribute("aria-expanded", "false"); t.focus(); }
+    return true;
+  }
+  const open = [...document.querySelectorAll("details.row-one[open]")];
+  if (!open.length) return false;
+  const own = open.find((d) => d.contains(document.activeElement));
+  open.forEach((d) => { d.open = false; });
+  const sum = own && own.querySelector(":scope > summary");
+  if (sum) sum.focus();
+  return true;
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && escCloseMenu()) { e.preventDefault(); e.stopImmediatePropagation(); } });
+// R143 · F6: toggle does not bubble (capture). An opened ⋯ menu scrolls clear of the phone bar (scroll-margin in admin.css).
+document.addEventListener("toggle", (e) => {
+  const d = /** @type {any} */ (e.target);
+  if (!d || !d.matches || !d.matches("details.row-one") || !d.open) return;
+  const body = d.querySelector(".row-more-body");
+  if (body && body.scrollIntoView) body.scrollIntoView({ block: "nearest" });
+}, true);
 function selectAllHtml(o) {
   o = o || {};
   const n = Number(o.count) || 0;
@@ -3969,16 +3994,23 @@ function showLogin() {
 }
 /* BACKEND-R4 §1: resolve the caller's role from the my_role() RPC, which is the same expression the RLS
    policies evaluate. Falls back to profiles.role only if the RPC call fails… */
+/* R143 · S2: "could not ask" is not "asked and refused". True only when BOTH role reads failed on the network;
+   showApp then keeps the session and offers Retry. It never lets anyone in: MY_ROLE is still "none". */
+let roleUnreachable = false;
 async function resolveMyRole(session) {
-  MY_ROLE = "none";
+  MY_ROLE = "none"; roleUnreachable = false;
+  let lost = 0;
   try {
     const { data, error } = await db.rpc("my_role");
     if (!error && typeof data === "string" && data) { MY_ROLE = data; return MY_ROLE; }
-  } catch (e) { /* RPC missing/blocked — fall through to the profiles read below */ }
+    if (isNetFail(error)) lost++;
+  } catch (e) { if (isNetFail(e)) lost++; /* RPC missing/blocked — fall through to the profiles read below */ }
   try {
-    const { data: p } = await db.from("profiles").select("role").eq("id", session.user.id).single();
+    const { data: p, error: pe } = await db.from("profiles").select("role").eq("id", session.user.id).single();
     if (p && p.role) MY_ROLE = p.role;
-  } catch (e) { /* leave MY_ROLE at "none" */ }
+    else if (isNetFail(pe)) lost++;
+  } catch (e) { if (isNetFail(e)) lost++; /* leave MY_ROLE at "none" */ }
+  roleUnreachable = MY_ROLE === "none" && lost === 2;
   return MY_ROLE;
 }
 async function showApp(session, roleFresh) {
@@ -3988,6 +4020,11 @@ async function showApp(session, roleFresh) {
   /* R134: enterApp has just asked my_role() for this session and passes roleFresh; every other caller asks here. */
   if (roleFresh !== true) await resolveMyRole(session);
   if (!STAFF_ROLES.includes(MY_ROLE)) {
+    if (roleUnreachable) {
+      showLogin();
+      toast("Can't reach the server — you are still signed in. Check the connection and try again.", { label: "Retry", onClick: () => enterApp(session) });
+      return;
+    }
     await db.auth.signOut();
     showLogin();
     toast("This login doesn't have back-office access.");
@@ -4196,7 +4233,6 @@ PAGE_TAB_LOADERS.reports = Object.fromEntries(REPORT_SECTIONS.map(([key]) => [ke
   .concat([["money", () => loadMoneyPage()]]));   // R89 · B — one shared read, painted per tab (repTabLoader)
 /* Is this page (or aliased tab) the one on screen? pageIsShown("money") is true only on Reports ›
    Money. Use it instead of `currentPage === "<old page>"`, which is never true for the four. */
-// eslint-disable-next-line no-unused-vars -- R94 · B3: test hook, called by tests/r89_tabs.js via page.evaluate.
 function pageIsShown(name) {
   const a = PAGE_ALIAS[name];
   if (a) return currentPage === a[0] && pageTabActive[a[0]] === a[1];
@@ -4405,8 +4441,10 @@ function phoneBarMore() {
   const rest = [...document.querySelectorAll("#topnav button[data-page]")]
     .filter((b) => !b.classList.contains("hidden") && !PHONE_BAR.some(([k]) => k === b.dataset.page));
   const rows = rest.map((b) => `<button type="button" class="btn btn-block u-mt-8${b.dataset.page === here ? " btn-primary" : ""}" data-more="${esc(b.dataset.page)}">${b.innerHTML}</button>`).join("");
-  openOverlay(`<h3>More</h3><div class="phone-more">${rows}</div><div class="modal-actions"><button type="button" class="btn" id="phone-more-close">Close</button></div>`, (finish, box) => {
+  // R143 · F8: Sign out lives here on a phone (a 23px target beside Help signed people out by accident), and asks first.
+  openOverlay(`<h3>More</h3><div class="phone-more">${rows}<button type="button" class="btn btn-block u-mt-8" id="phone-more-signout">Sign out</button></div><div class="modal-actions"><button type="button" class="btn" id="phone-more-close">Close</button></div>`, (finish, box) => {
     box.querySelector("#phone-more-close").onclick = () => finish(null);
+    box.querySelector("#phone-more-signout").onclick = async () => { finish(null); if (await askConfirm("Sign out of the back office on this device?", "Sign out")) $("#logout-btn").click(); };
     box.querySelectorAll("[data-more]").forEach((b) => { b.onclick = () => { finish(null); nav(b.dataset.more); }; });
   });
 }
@@ -6392,7 +6430,7 @@ async function renderSecurityCard() {
   teamHost.innerHTML = `<h4 class="sec-team-h">Who has an authenticator</h4>
     <p class="panel-sub">${rows.filter((r) => r.mfa_on).length} of ${rows.length} logins have one.</p>
     ${howFold({ id: "sec-team-how", title: "Who must have one", html: `<p>${esc(MFA_ENFORCED_ROLES.map((r) => roleWord(r)).join(" and "))} logins are asked to set one up at their next sign-in; advisers may opt in from this card.</p>` })}
-    <table class="imp-table sec-team-tbl" id="sec-team-tbl">
+    <div class="table-scroll"><table class="imp-table sec-team-tbl" id="sec-team-tbl">
       <thead><tr><th>Name</th><th>Role</th><th>Authenticator</th><th>Since</th></tr></thead>
       <tbody>${rows.map((r) => `<tr data-id="${esc(r.id)}">
         <td>${esc(r.full_name || r.id)}</td>
@@ -6400,7 +6438,7 @@ async function renderSecurityCard() {
         <td>${r.mfa_on ? `<span class="badge green">on</span>` : `<span class="badge ${MFA_ENFORCED_ROLES.includes(r.role) ? "amber" : "grey"}">off</span>`}</td>
         <td>${r.mfa_on && r.enrolled_at ? fmtD(r.enrolled_at) : "—"}</td>
       </tr>`).join("")}</tbody>
-    </table>`;
+    </table></div>`;
 }
 /* R86 · A4: the OPTIONAL-role enrolment, in the house overlay. Same block as the login-card screen
    (mfaEnrolBlockHtml), same verify path. Resolves true when the factor was verified. */
@@ -8445,7 +8483,7 @@ window.retLogCall = async function (caseId) {
   if (error || !c) return dbFail("retLogCall", error, "Couldn't open that case — " + ((error && error.message) || "it may have been deleted"));   // R81 · A4
   const who = [c.clients?.first_name, c.clients?.last_name].filter(Boolean).join(" ") || "this client";
   const saved = await openLogCallModal(c, { panelId: "ret-logcall-panel", whoName: who });
-  if (saved) loadRetentionPage();
+  if (saved) { if (pageIsShown("retention")) loadRetentionPage(); else loadDashboard(); }
   return saved;
 };
 /* R76 · A4: "Log what was discussed", from the toast of an appointment just recorded as ATTENDED. The THIRD
@@ -9385,6 +9423,8 @@ function briefActions(it) {
         + (it.case_id ? open
           : it.appt_id ? `<button class="btn btn-sm" ${actAttr("openAppt", it.appt_id)}>Open</button>` : "");
     case "rate_urgent":
+      // R143 · F4: the reminder email says the rate "is due to end" — wrong once it has ended, when the job is a phone call.
+      if (ROW_ONE() && it.days != null && it.days < 0 && it.case_id) return `<button class="btn btn-sm" ${actAttr("retLogCall", it.case_id)}>Log call</button>${open}`;
       return `${(it.sub || "").includes("not contacted") ? `<button class="btn btn-sm" ${actAttr("briefQueueEmail", it.case_id, "rate_end_reminder", "$event")}>Send reminder</button>` : ""}${open}`;
     case "fee_chase":
       /* R5-28: a fee request is composed server-side from the firm's bank details, so with none set
@@ -10101,7 +10141,7 @@ function renderBriefing() {
   if (radarLast) listEl.setAttribute("data-radar-total", String(radarTotal));
   else listEl.removeAttribute("data-radar-total");
   listEl.setAttribute("data-rows", String(rows.length));
-  panelCount("#briefing-list", items.length, items.some((it) => it.pri < 15));
+  panelCount("#briefing-list", ROW_ONE() ? rows.length : items.length, items.some((it) => it.pri < 15));   // R143 · F15: the chip counts the rows listed, as the band headings do
   /* R73 · A1: the cut lands on a whole row and the rest is one press away. `unfoldedRows` is the grouped-row
      count this paint just placed OUTSIDE the band folds (see its note above)… */
   applyDashCage("briefing-list", unfoldedRows, "more rows");
@@ -12727,6 +12767,9 @@ async function saveClientFields(k, form, base) {
     const h = $("#modal > h3"), name = [c.first_name, c.last_name].filter(Boolean).join(" ");
     if (h && !h.children.length && name) h.textContent = name;
   }
+  // R143 · F3: the header's Call and email links follow the save, not the next tab change.
+  const cLine = onScreen() && ("phone" in row || "email" in row) ? $("#modal .client-contact-line") : null;
+  if (cLine) cLine.innerHTML = `${c.phone ? "📞 " + telLink(c.phone) : ""}${c.email ? "✉️ " + mailLink(c.email) : ""}`;
   k.clientRedraw = true;
   /* R76 · B5: reached from a failed message's "Fix contact" link and the field that failed has changed — offer the
      retry on the spot, as the Save button did. */
@@ -17761,9 +17804,17 @@ async function logCallSave(root, c, hooks) {
     // T1-6 — the follow-up lands on the case owner (or whoever the select names), not
     // automatically on whoever happened to take the call.
     const fuAssignee = (fuSel && fuSel.value) || c.assigned_to || user.id;
-    const { data: inserted, error: tErr } = await db.from("case_tasks")
-      .insert({ case_id: c.id, title, due_date: fuDue, created_by: user.id, assigned_to: fuAssignee })
-      .select().single();
+    /* R143 · F5: a second unanswered call moves the open "Call again" task on this case; it does not stack another. */
+    let again = null;
+    if (title === CALLBACK_TASK_TITLE && CALLBACK_OUTCOMES.has(outcome)) {
+      const { data: openAgain } = await db.from("case_tasks").select("id").eq("case_id", c.id).eq("title", title).is("done_at", null).limit(1);
+      again = (openAgain || [])[0] || null;
+    }
+    const { data: inserted, error: tErr } = again
+      ? await db.from("case_tasks").update({ due_date: fuDue, assigned_to: fuAssignee }).eq("id", again.id).select().single()
+      : await db.from("case_tasks")
+        .insert({ case_id: c.id, title, due_date: fuDue, created_by: user.id, assigned_to: fuAssignee })
+        .select().single();
     if (tErr) { dbFail("logCallSave", tErr); return null; }
     task = { id: inserted ? inserted.id : "", title, due: fuDue, assignee: fuAssignee };
     if (h.onTask) h.onTask(task);
@@ -18101,7 +18152,7 @@ function renderCaseCoreFields(k) {
         <label>First name<input name="nc_first_name" placeholder="First name"></label>
         <label>Last name<input name="nc_last_name" placeholder="Last name"></label>
         <label>Email<input name="nc_email" type="email" placeholder="Email"></label>
-        <label>Phone<input name="nc_phone" placeholder="Phone"></label>
+        <label>Phone<input name="nc_phone"${ROW_ONE() ? ' type="tel" inputmode="tel"' : ""} placeholder="Phone"></label>
       </div>
       
       
@@ -20035,6 +20086,9 @@ async function loadClientComms() {
     readAll(db.from("appointments").select("client_id,case_id,starts_at").gte("starts_at", commsSinceIso).order("starts_at").order("id")),   // R83
     readAll(db.from("case_tasks").select("case_id,done_at").gte("done_at", commsSinceIso).order("done_at").order("id")),   // R83
   ]);
+  // R143 · S9: a failed read is an error, not "nobody has been contacted" — that would fill Gone quiet with yesterday's calls.
+  const bad = [notesRes, emailsRes, apptRes, tasksRes].find((r) => r && r.error);
+  if (bad) return { error: bad.error };
   return { rows: { notes: notesRes.data || [], emails: emailsRes.data || [], appts: apptRes.data || [], tasks: tasksRes.data || [] } };
 }
 /* The `last` map (client_id → { at:ISO, what:string }) from the comms rows, attributed through the
@@ -21848,7 +21902,7 @@ window.openClient = async function (id, focus, attempted, presetCaseId) {
       <label class="client-dob-field">Date of birth${id && !c.date_of_birth ? ' <span class="client-dob-flag">missing</span>' : ""}<input name="date_of_birth" type="date" value="${c.date_of_birth ?? ""}">
         <span class="field-hint">Drives birthday greetings; blank means this client can never receive one.</span></label>
       <label>Email<input name="email" type="email" value="${esc(c.email)}"></label>
-      <label>Phone<input name="phone" value="${esc(c.phone)}"></label>
+      <label>Phone<input name="phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
       <label>SMS opt-out
         <select name="sms_opt_out">
           <option value="0" ${c.sms_opt_out ? "" : "selected"}>No</option>
@@ -23034,6 +23088,19 @@ function queueTable(kind) {
       if (retry) retry.onclick = () => V.bulkRetry();
       const cancel = $("#" + I.cancel);
       if (cancel) cancel.onclick = () => V.bulkCancel();
+      /* R143 · F13: the bar docks at the bottom like every other list's (it scrolled away above the rows), and
+         two or more tickable rows get the kit's Select all. */
+      if (!ROW_ONE()) return;
+      const listEl = $(K.list), boxes = () => [...document.querySelectorAll(`${K.list} .${K.cb}`)];
+      dockBulkBar(listEl, "#" + I.bar);
+      if (listEl && boxes().length > 1 && !$(`#${kind}-selall`)) {
+        listEl.insertAdjacentHTML("afterbegin", selectAllHtml({ id: `${kind}-selall`, count: boxes().length, checked: boxes().every((cb) => cb.checked) }));
+        $(`#${kind}-selall`).onchange = (e) => {
+          const on = /** @type {any} */ (e.target).checked;
+          boxes().forEach((cb) => { cb.checked = on; if (on) sel.add(cb.dataset.id); else sel.delete(cb.dataset.id); });
+          V.updateBar();
+        };
+      }
     },
   };
 }
@@ -26861,6 +26928,16 @@ function recordLayout(modal) {
     b.addEventListener("click", () => recordShowTab(modal, key));
     strip.appendChild(b); main.appendChild(panel);
   });
+  // R143 · F17: only the selected tab is a tab stop, so the arrow keys (and Home / End) must move between them.
+  strip.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1, Home: "first", End: "last" }[e.key];
+    if (!step) return;
+    const bs = [...strip.querySelectorAll(":scope > button")], at = bs.indexOf(/** @type {any} */ (document.activeElement));
+    if (at < 0) return;
+    e.preventDefault();
+    const to = step === "first" ? bs[0] : step === "last" ? bs[bs.length - 1] : bs[(at + step + bs.length) % bs.length];
+    to.click(); to.focus();
+  });
   modal.insertBefore(side, acts); modal.insertBefore(main, acts);
   if (kind === "case") recordHeading(modal);
   else {
@@ -27278,12 +27355,19 @@ const PALETTE_VERBS = [
   }
   function updateSel(scroll) {
     const rows = resultsEl.querySelectorAll(".palette-row");
+    /* R143 · F9: a finger cannot move the highlight, so on touch every client row keeps its Call and the first
+       case row keeps its three; the highlighted row shows everything, as before. */
+    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const firstCase = touch ? resultsEl.querySelector('.palette-row:has([data-quick="logcall"])') : null;
     rows.forEach((r) => {
-      const on = Number(r.dataset.idx) === sel;
-      r.classList.toggle("sel", on);
+      const sel1 = Number(r.dataset.idx) === sel;
+      r.classList.toggle("sel", sel1);
       const quick = r.querySelector(".pr-quick");
       if (!quick) return;
-      quick.hidden = !on;
+      const callOnly = touch && !sel1 && r !== firstCase && !!quick.querySelector('[data-quick="call"]');
+      const on = sel1 || r === firstCase;
+      quick.hidden = !(on || callOnly);
+      quick.classList.toggle("only-call", callOnly);
       // On a phone three buttons beside the name leave it eleven letters: they take the line under it instead.
       const narrow = window.innerWidth < 520;
       r.style.flexWrap = on && narrow ? "wrap" : "";
@@ -27496,6 +27580,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r141";   // R89
+window.__nxTag_app = "r143";   // R89
 
 init();

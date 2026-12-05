@@ -1514,10 +1514,10 @@ select.combo-native { display: none !important; }
 /* Checkbox column in the pipeline table */
 .imp-table th.bulk-col, .imp-table td.bulk-col { width: 1%; padding-left: 10px; padding-right: 4px; text-align: center; }
 /* Checkboxes: comfortable hit target, focusable outline preserved */
-.bulk-cb, .email-cb, .dh-cb, #pipe-bulk-all, #prot-bulk-all {
+.bulk-cb, .email-cb, .sms-cb, .dh-cb, #pipe-bulk-all, #prot-bulk-all {
   width: 18px; height: 18px; cursor: pointer; accent-color: var(--navy); margin: 0; flex: 0 0 auto;
 }
-.email-cb, .dh-cb { align-self: center; }
+.email-cb, .sms-cb, .dh-cb { align-self: center; }
 /* A sent or cancelled email cannot be selected, so it had no checkbox and its title started 26px to the left of every selectable row above it. */
 .email-cb-gap, .sms-cb-gap { width: 18px; flex: 0 0 auto; align-self: center; }
 
@@ -2115,7 +2115,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .diary-task:hover { background: #f4e6c6; }
 .diary-task.no-case { cursor: default; }
 .diary-task.overdue { border-left-color: var(--red); }
-.diary-task .dt-mark { flex: 0 0 auto; color: var(--amber); font-weight: 700; }
+.diary-task .dt-mark { flex: 0 0 auto; color: var(--amber); font-weight: 700; } .diary-task .dt-who { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; } .diary-task .dt-who::after { content: " —"; font-weight: 400; }
 .diary-task.overdue .dt-mark { color: var(--red); }
 /* Truncated in CSS, so the full title stays in the DOM for the title= tooltip. */
 .diary-task .dt-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3202,7 +3202,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .sidebar.nav-scroll-end::after { opacity: 0; }
   /* R114 · N7 — the phone bottom bar (app.js phoneBarInit; off under the harness seam). The strip goes; what was sticky at the foot of the page sits above the bar (--bar-h). */
   body.has-phone-bar { --bar-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
-  body.has-phone-bar .sidenav, body.has-phone-bar .sidebar::after { display: none; }
+  body.has-phone-bar .sidenav, body.has-phone-bar .sidebar::after { display: none; } body.has-phone-bar #logout-btn { display: none; } body.has-phone-bar #help-btn, body.has-phone-bar #global-search-btn { min-width: 44px; min-height: 44px; }
   body.has-phone-bar #main { padding-bottom: calc(var(--bar-h) + 12px); }
   body.has-phone-bar .phone-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; box-sizing: border-box; height: var(--bar-h); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--side-bottom); box-shadow: 0 -2px 12px rgba(16,24,40,.18); }
   .phone-bar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; font-size: 12px; color: rgba(224,235,248,.86); background: none; border: 0; border-top: 3px solid transparent; cursor: pointer; }
@@ -3288,7 +3288,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .palette { max-width: 100%; max-height: 80vh; }
   .email-cb-gap, .sms-cb-gap { width: 24px; }
   /* Mobile: larger touch targets + sticky bottom action bar */
-  .bulk-cb, .email-cb, .dh-cb, #pipe-bulk-all, #prot-bulk-all { width: 24px; height: 24px; }
+  .bulk-cb, .email-cb, .sms-cb, .dh-cb, #pipe-bulk-all, #prot-bulk-all { width: 24px; height: 24px; }
   .imp-table th.bulk-col, .imp-table td.bulk-col { padding-left: 6px; }
   .bulk-bar {
     position: sticky; bottom: var(--bar-h, 0px); z-index: 30;
@@ -3357,7 +3357,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   /* 5px, not the desktop 10: two 40px rows plus a 5px gutter and 5px top and bottom is 95px, and the budget for this bar on a phone is 96. */
   .cs-sticky-actions { gap: 5px; padding-top: 5px; padding-bottom: 5px; align-items: center; }
   .cs-sticky-actions .cs-top-actions { display: contents; }
-  .cs-sticky-actions #cs-stage-select { max-width: 88px; order: 1; }
+  .cs-sticky-actions #cs-stage-select { max-width: none; width: 100%; min-height: 44px; }   /* R143 · F1: the picker lives in the Actions menu, under its heading */
   .cs-sticky-actions #cs-logcall-btn { order: 2; }
   .cs-sticky-actions .ret-tome { order: 2; }
   .cs-sticky-actions .action-bar { order: 3; }
@@ -3388,7 +3388,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .brief-lead-actions .btn-danger { min-width: 44px; }
   /* The log-call panel's own footer, in the case modal and in the Retention overlay alike — and every other modal footer with it. */
   #cs-call-save, #cs-call-cancel,
-  .modal .modal-actions .btn, #overlay-modal .modal-actions .btn { min-height: 44px; }
+  .modal .modal-actions .btn, #overlay-modal .modal-actions .btn { min-height: 44px; } #overlay-modal .cs-logcall-panel > div:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--white); padding: 8px 0; margin-bottom: -8px; } #overlay-modal:has(> .cs-logcall-panel) > .panel-sub, #overlay-modal .cs-call-help { display: none; }   /* R143 · F7: Save call stays on the screen */
   /* Seam with build B: B owns the .ret-row-chip BASE class (it is part of the button scale). */
   .ret-row-chip { min-height: 44px; }
 
@@ -3607,7 +3607,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
 .row-more > summary { list-style: none; cursor: pointer; user-select: none; }
 .row-more > summary::-webkit-details-marker { display: none; }
 .row-more[open] > summary { background: var(--light); }
-.row-more-body { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.row-more-body { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; scroll-margin-bottom: calc(var(--bar-h, 0px) + 12px); }
 .row-more:not([open]) .row-more-body { display: none; }
 /* The row: the Clients anatomy — ☐ · name + ≤2 chips · one fact line · verbs. */
 /* The checkbox sits on the name's line (the top of the row), not mid-row (R88 · E: was B's #client-list patch). */
@@ -3943,4 +3943,4 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
    toggle and Ask AI keyboard-invisible. Controls on the navy sidebar wear the light ring.
    ========================================================================== */
 :is(button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.phone-bar { display: none; } .sidebar :is(button, a[href], [tabindex]):focus-visible, #assistant-fab:focus-visible, .phone-bar button:focus-visible { box-shadow: var(--focus-ring-dark); }   /* the id, because #assistant-fab sets its own resting shadow */
+.phone-bar { display: none; } .sidebar :is(button, a[href], [tabindex]):focus-visible, #assistant-fab:focus-visible, .phone-bar button:focus-visible { box-shadow: var(--focus-ring-dark); }   /* the id, because #assistant-fab sets its own resting shadow */ .pr-quick.only-call > :not([data-quick="call"]) { display: none; }
