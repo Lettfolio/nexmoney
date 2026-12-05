@@ -10245,16 +10245,25 @@ window.briefCallDone = function (taskId, caseId, btn) {
   const menu = btn.closest("details.row-more"); if (menu) menu.removeAttribute("open");
   const first = main.querySelector(".brief-call-out button"); if (first) first.focus();
 };
+/** @type {Map<string, string>} */
+const briefCallNoted = new Map();
 window.briefCallOutcome = async function (taskId, caseId, outcome) {
   if (!outcome) return window.briefDone(taskId);
-  const { data: { user } } = await db.auth.getUser();
-  const { error: nErr } = await db.from("case_notes").insert({ case_id: caseId, body: "Call: " + outcome, created_by: user.id });
-  if (nErr) return dbFail("briefCallOutcome", nErr, "Couldn't log that call — " + nErr.message);
+  // The note is written once: if the task write then fails, pressing the same outcome again only retries the task.
+  if (briefCallNoted.get(taskId) !== outcome) {
+    const { data: { user } } = await db.auth.getUser();
+    const { error: nErr } = await db.from("case_notes").insert({ case_id: caseId, body: "Call: " + outcome, created_by: user.id });
+    if (nErr) return dbFail("briefCallOutcome", nErr, "Couldn't log that call — " + nErr.message);
+    briefCallNoted.set(taskId, outcome);
+  }
   const again = CALLBACK_OUTCOMES.has(outcome), due = again ? tomorrowDateStr() : null;
   const { error } = await db.from("case_tasks").update(again ? { due_date: due } : { done_at: new Date().toISOString() }).eq("id", taskId);
   if (error) dbFail("briefCallOutcome", error, `Call logged, but the task could not be ${again ? "moved" : "closed"} — ` + error.message);
-  else if (again) toast(`${outcome} logged — the call is back on ${fmtD(due)}`);
-  else toast("Call logged — task done", { label: "Reopen task", onClick: () => reopenTask(taskId, loadBriefing) });
+  else {
+    briefCallNoted.delete(taskId);
+    if (again) toast(`${outcome} logged — the call is back on ${fmtD(due)}`);
+    else toast("Call logged — task done", { label: "Reopen task", onClick: () => reopenTask(taskId, loadBriefing) });
+  }
   loadBriefing();
   return !error;
 };

@@ -66,6 +66,18 @@ const URL = "http://localhost:8099/admin/mock.html?as=p4";
   task = (await tbl(p, "case_tasks", { id: taskId }))[0];
   ok("A12 · if the note cannot be saved the task is not closed", !task.done_at && (await tbl(p, "case_notes", { case_id: caseId })).length === notes0 + 2);
   await p.evaluate(() => { window.__deadIns = null; });
+  // the note saves but the task write fails: the same outcome pressed again retries the task and files no second note
+  await p.evaluate(() => window.loadBriefing()); await p.waitForTimeout(900);   // A12 left the outcomes open on the row
+  const nR = (await tbl(p, "case_notes", { case_id: caseId })).length;
+  await p.evaluate(() => { const from = db.from.bind(db); window.__deadUpd = "case_tasks"; db.from = (t) => { const q = from(t); if (t === window.__deadUpd) q.update = () => ({ eq: () => Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" } }) }); return q; }; });
+  await pressDone(p, taskId); await p.waitForTimeout(150); await chip(p, "Spoke — actioned"); await p.waitForTimeout(900);
+  task = (await tbl(p, "case_tasks", { id: taskId }))[0];
+  const nR1 = (await tbl(p, "case_notes", { case_id: caseId })).length;
+  await p.evaluate(() => { window.__deadUpd = null; });
+  await pressDone(p, taskId); await p.waitForTimeout(150); await chip(p, "Spoke — actioned"); await p.waitForTimeout(900);
+  const task2 = (await tbl(p, "case_tasks", { id: taskId }))[0];
+  ok("A13 · a task write that fails after the note saved: pressing the outcome again closes the task and files no second note", !task.done_at && nR1 === nR + 1 && !!task2.done_at && (await tbl(p, "case_notes", { case_id: caseId })).length === nR + 1, J({ nR, nR1, done: task2.done_at }));
+  await p.evaluate(async (id) => { await window.__mockDb.from("case_tasks").update({ done_at: null }).eq("id", id); await window.loadBriefing(); }, taskId); await p.waitForTimeout(900);
 
   console.log("§B — Log call answers the call task it was for");
   p.evaluate((id) => window.retLogCall(id), caseId); await p.waitForSelector("#overlay-modal #cs-call-save");
