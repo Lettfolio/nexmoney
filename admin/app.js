@@ -4357,6 +4357,15 @@ window.addEventListener("popstate", (e) => {
   }
   const modalOpen = !$("#modal-backdrop").classList.contains("hidden");
   if (currentModal && modalOpen) {
+    /* R144 · S1: the browser's Back over a box that was just typed in. Leave the box so it saves; while that
+       write is out, put the entry back and hand over to the guarded close, which waits for it and asks if it fails. */
+    const typing = document.activeElement, af = $("#modal form[data-autosave]");
+    if (af && typing && typing.form === af) typing.blur();
+    if (af && af.nxPending > 0) {
+      histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));
+      closeModalGuarded();
+      return;
+    }
     /* R74 · B3: the house dialog is a PROMISE and popstate is synchronous, so the order flips: re-push the
        entry FIRST, then ask. "Discard changes" then closes through closeModal()… */
     if (hasUnsavedModalEdits()) {
@@ -12592,9 +12601,9 @@ function wireCaseAutosave(k) {
   // redraws on the next change of tab. Never over a note or task somebody is half-way through typing.
   const redraw = () => { if (!waiting && k.caseRedraw && live() && !hasUnsavedModalEdits()) openCase(id); };
   form.addEventListener("change", () => {
-    waiting++;
+    waiting++; form.nxPending = (form.nxPending || 0) + 1;
     chain = chain.then(() => saveCaseFields(k, form, base)).catch((e) => { console.error(e); toast("Not saved — " + (e && e.message ? e.message : "something went wrong")); })
-      .then(() => { waiting--; if (k.caseRedraw === "now") redraw(); });
+      .then(() => { waiting--; form.nxPending--; if (k.caseRedraw === "now") redraw(); });
     form.nxChain = chain;   // R144 · S1: closeModalGuarded waits for the write it has just caused
   });
   const tabs = $("#modal .rec-tabs");
@@ -12745,7 +12754,8 @@ function wireClientAutosave(k) {
   const live = () => $("#client-form") === form && !$("#modal-backdrop").classList.contains("hidden");
   let chain = Promise.resolve();
   form.addEventListener("change", () => {
-    chain = chain.then(() => saveClientFields(k, form, base)).catch((e) => { console.error(e); toast("Not saved — " + (e && e.message ? e.message : "something went wrong")); });
+    form.nxPending = (form.nxPending || 0) + 1;
+    chain = chain.then(() => saveClientFields(k, form, base)).catch((e) => { console.error(e); toast("Not saved — " + (e && e.message ? e.message : "something went wrong")); }).then(() => { form.nxPending--; });
     form.nxChain = chain;
   });
   // The side column (contact line, last contact) is drawn once; it catches up on the next change of tab.

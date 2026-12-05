@@ -71,6 +71,17 @@ const J = (x) => JSON.stringify(x);
   t = await p.evaluate(() => document.querySelectorAll("#case-form .unsaved-msg").length);
   ok("A12 · and it saves once the connection is back", t === 0, String(t));
 
+  await p.evaluate(() => { window.__dead = "cases"; }); await p.fill('#case-form [name="loan_amount"]', "177777");
+  await p.goBack().catch(() => {}); await p.waitForTimeout(1200);
+  t = await p.evaluate(() => ({ record: document.querySelector("#modal").checkVisibility(), ask: /Discard your unsaved changes/.test(document.body.innerText), value: (document.querySelector('#case-form [name="loan_amount"]') || {}).value, hash: location.hash }));
+  ok("A13 · the browser's Back from a box whose save then fails keeps the record and asks", t.record && t.ask && t.value === "177777" && /^#case\//.test(t.hash), J(t));
+  await p.evaluate(() => { window.__dead = null; [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Keep editing").click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector("#case-form .unsaved-msg").click()); await p.waitForTimeout(900);
+  await p.fill('#case-form [name="loan_amount"]', "166666"); await p.goBack().catch(() => {}); await p.waitForTimeout(1500);
+  t = await p.evaluate(async (id) => ({ closed: !document.querySelector("#modal").checkVisibility(), db: (await window.__mockDb.from("cases").select("loan_amount").eq("id", id).single()).data.loan_amount, hash: location.hash }), caseId);
+  ok("A14 · Back from a box whose save succeeds saves it and closes, without a question", t.closed && t.db === 166666 && !/^#case\//.test(t.hash), J(t));
+  await openCase();
+
   console.log("§C — the pages behind the record");
   await p.evaluate(() => { window.__calls.length = 0; }); await type('#case-form [name="loan_amount"]', "205000"); await p.waitForTimeout(1300);
   t = await p.evaluate(() => ({ n: window.__calls.length, briefing: window.__calls.filter((c) => c === "rpc:get_briefing").length, calls: [...new Set(window.__calls)] }));
