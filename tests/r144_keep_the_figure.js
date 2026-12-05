@@ -62,6 +62,15 @@ const J = (x) => JSON.stringify(x);
   await p.evaluate(() => { window.__dead = null; [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Keep editing").click(); }); await p.waitForTimeout(300);
   await p.evaluate(() => document.querySelector("#case-form .unsaved-msg").click()); await p.waitForTimeout(900);
 
+  await p.evaluate(() => { const from = db.from; db.from = (t) => { const q = from(t); if (window.__slow && t === "cases") q.update = () => ({ eq: () => ({ eq: () => ({ select: () => new Promise((r) => setTimeout(() => r({ data: null, error: { message: "TypeError: Failed to fetch" } }), 6000)) }) }) }); return q; }; window.__slow = true; });
+  await p.fill('#case-form [name="loan_amount"]', "188888"); await p.keyboard.press("Escape"); await p.waitForTimeout(4600);
+  t = await p.evaluate(() => ({ record: document.querySelector("#modal").checkVisibility(), ask: /a save has not finished/.test(document.body.innerText) }));
+  ok("A11 · a write still out after four seconds is asked about, not closed over", t.record && t.ask, J(t));
+  await p.evaluate(() => { window.__slow = false; [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Keep editing").click(); }); await p.waitForTimeout(2200);
+  await p.evaluate(() => { const m = document.querySelector("#case-form .unsaved-msg"); if (m) m.click(); }); await p.waitForTimeout(900);
+  t = await p.evaluate(() => document.querySelectorAll("#case-form .unsaved-msg").length);
+  ok("A12 · and it saves once the connection is back", t === 0, String(t));
+
   console.log("§C — the pages behind the record");
   await p.evaluate(() => { window.__calls.length = 0; }); await type('#case-form [name="loan_amount"]', "205000"); await p.waitForTimeout(1300);
   t = await p.evaluate(() => ({ n: window.__calls.length, briefing: window.__calls.filter((c) => c === "rpc:get_briefing").length, calls: [...new Set(window.__calls)] }));

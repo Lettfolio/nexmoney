@@ -27099,10 +27099,13 @@ async function closeModalGuarded() {
   // R110 · C4 — Escape does not blur: leave the box first so what was typed in it is saved, not dropped.
   const typing = document.activeElement;
   if (typing && typing.form && typing.form.dataset.autosave) typing.blur();
-  /* R144 · S1: …and wait (four seconds at most) for that write, so one that fails is asked about here, on the
-     record, not announced by a toast after the record has gone. */
+  /* R144 · S1: …and wait for that write, so one that fails is asked about here, on the record, not announced by a
+     toast after the record has gone. A write still out after four seconds counts as unsaved: the same question. */
   const saving = $("#modal form[data-autosave]");
-  if (saving && saving.nxChain) await Promise.race([saving.nxChain, new Promise((r) => setTimeout(r, 4000))]);
+  if (saving && saving.nxChain) {
+    const slow = await Promise.race([saving.nxChain.then(() => false), new Promise((r) => setTimeout(() => r(true), 4000))]);
+    if (slow && saving.isConnected && !(await confirmDiscard("this record — a save has not finished"))) return;
+  }
   // BUILD 7a — for a history-tracked modal, close via Back so the pushed entry is popped and history
   // stays in sync; the popstate handler runs the dirty guard (and re-pushes if the user cancels).
   if (currentModal) { history.back(); return; }
