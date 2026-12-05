@@ -4357,11 +4357,20 @@ window.addEventListener("popstate", (e) => {
   }
   const modalOpen = !$("#modal-backdrop").classList.contains("hidden");
   if (currentModal && modalOpen) {
+    /* R144 · S1: the browser's Back over a box that was just typed in. Leave the box so it saves; while that
+       write is out, put the entry back and hand over to the guarded close, which waits for it and asks if it fails. */
+    const typing = document.activeElement, af = $("#modal form[data-autosave]");
+    if (af && typing && typing.form === af) typing.blur();
+    if (af && af.nxPending > 0 && !modalDiscardOk) {
+      histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));
+      closeModalGuarded();
+      return;
+    }
     /* R74 · B3: the house dialog is a PROMISE and popstate is synchronous, so the order flips: re-push the
        entry FIRST, then ask. "Discard changes" then closes through closeModal()… */
-    if (hasUnsavedModalEdits()) {
+    if (hasUnsavedModalEdits() && !modalDiscardOk) {
       histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));   // R87 · B4 — the record's own hash
-      confirmDiscard("this record").then((discard) => { if (discard) closeModal(); });
+      confirmDiscard("this record").then((discard) => { if (discard) { modalDiscarded = true; closeModal(); } });
       return;
     }
     closingFromPopstate = true;             // the entry is already gone — closeModal must not pop again
@@ -12534,6 +12543,49 @@ const stageIdx = (s) => STAGES.findIndex(([k]) => k === s);
    last saved, so a box nobody touched is never sent. The gates are saveCase's, each answered on its own
    field; a refused field goes back to what it was. New cases and the harness seam keep the Save button. */
 const caseAutosaves = (id) => !!id && ROW_ONE();
+/* R144 · S1 — A FIGURE THAT DID NOT SAVE SAYS SO. A failed write leaves "Not saved — retry" on the field's label
+   and data-unsaved on the form: the record will not close or redraw over it without asking, the write goes
+   again when the connection returns (and three times on a timer), and the first failure alone raises a toast.
+   Nothing is put back: what was typed stays in the box, and stays different from `base`, so the next save sends it. */
+function autosaveUnsaved(form, cols) {
+  const retry = () => { if (form.isConnected && form.dataset.unsaved && !form.nxClosed) form.dispatchEvent(new Event("change", { bubbles: true })); };
+  cols.forEach((n) => {
+    const f = form.elements[n], lab = f && f.closest ? f.closest("label") : null;
+    if (!lab) return;
+    const tick = lab.querySelector(":scope > .saved-msg"); if (tick) tick.remove();
+    if (lab.querySelector(":scope > .unsaved-msg")) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "unsaved-msg"; b.dataset.col = n; b.setAttribute("role", "alert"); b.textContent = "Not saved — retry";
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); retry(); });
+    lab.insertBefore(b, lab.firstElementChild);
+  });
+  form.nxDoubt = form.nxDoubt || new Set(); cols.forEach((n) => form.nxDoubt.add(n));
+  const first = !form.dataset.unsaved;
+  form.dataset.unsaved = "1";
+  clearTimeout(form.nxRetryT);
+  form.nxRetries = (form.nxRetries || 0) + 1;
+  if (form.nxRetries <= 3) form.nxRetryT = setTimeout(retry, 8000 * form.nxRetries);
+  return first;
+}
+/* A write that failed on the network may still have landed. Until a write of that field succeeds its saved value
+   is in doubt, so it is sent again even when the box has been put back to what it was. */
+const autosaveDoubt = (form, n) => !!form.nxDoubt && form.nxDoubt.has(n);
+function autosaveSaved(form, cols) {
+  if (form.nxDoubt) (cols || [...form.nxDoubt]).forEach((n) => form.nxDoubt.delete(n));
+  form.querySelectorAll(".unsaved-msg").forEach((b) => { if (!cols || cols.includes(b.dataset.col)) b.remove(); });
+  if (form.querySelector(".unsaved-msg")) return;
+  delete form.dataset.unsaved; form.nxRetries = 0; clearTimeout(form.nxRetryT);
+}
+window.addEventListener("online", () => document.querySelectorAll("form[data-unsaved]").forEach((f) => f.dispatchEvent(new Event("change", { bubbles: true }))));
+/* R144 · S3: a field saved inside a record marks the pages behind it stale; they reload once, when it closes. */
+let behindStale = false;
+let modalDiscardOk = false;   // R144 · S1: "Close anyway" was pressed on the slow-save question; cleared by closeModal
+let modalDiscarded = false;   // R144 · S1: "Discard changes" was pressed; closeModal retires the form
+function reloadBehind() {
+  behindStale = false;
+  loadPipeline(); loadDashboard();
+  if ($("#page-data") && !$("#page-data").classList.contains("hidden")) loadDataHealth();
+}
 const CASE_NUM_COLS = ["loan_amount", "property_value", "rate_percent", "term_years", "broker_fee", "proc_fee", "sols_fee", "protection_commission"].concat(CALLPACK_COLS, BTL_COLS);
 function caseFormRow(form) {
   const row = {};
@@ -12556,21 +12608,24 @@ function wireCaseAutosave(k) {
   // redraws on the next change of tab. Never over a note or task somebody is half-way through typing.
   const redraw = () => { if (!waiting && k.caseRedraw && live() && !hasUnsavedModalEdits()) openCase(id); };
   form.addEventListener("change", () => {
-    waiting++;
+    waiting++; form.nxPending = (form.nxPending || 0) + 1;
     chain = chain.then(() => saveCaseFields(k, form, base)).catch((e) => { console.error(e); toast("Not saved — " + (e && e.message ? e.message : "something went wrong")); })
-      .then(() => { waiting--; if (k.caseRedraw === "now") redraw(); });
+      .then(() => { waiting--; form.nxPending--; if (k.caseRedraw === "now") redraw(); });
+    form.nxChain = chain;   // R144 · S1: closeModalGuarded waits for the write it has just caused
   });
   const tabs = $("#modal .rec-tabs");
   if (tabs) tabs.addEventListener("click", () => { if (k.caseRedraw) chain.then(redraw); });
 }
 async function saveCaseFields(k, form, base) {
+  if (form.nxClosed) return;
   const { id, c } = k;
   await Promise.resolve();   // the field's own listeners (property picker, type-ahead) have set what they set
   const strip = $("#signedout-strip");
   if (strip && !strip.classList.contains("hidden")) return;   // signed out: the edit stays in the form and goes with the next one
   const now = caseFormRow(form), row = {};
-  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n])) row[n] = now[n]; });
-  if (!Object.keys(row).length) return;
+  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n]) || autosaveDoubt(form, n)) row[n] = now[n]; });
+  if (!Object.keys(row).length) return autosaveSaved(form, null);
+  const lostWrite = (error) => { if (autosaveUnsaved(form, Object.keys(row))) dbFail("caseAutosave", error); };
   const back = (n) => {
     const f = form.elements[n];
     delete row[n];
@@ -12625,11 +12680,12 @@ async function saveCaseFields(k, form, base) {
   if (!stamp) { const { data: cur } = await db.from("cases").select("updated_at").eq("id", id).single(); stamp = cur ? cur.updated_at : null; }
   const write = () => db.from("cases").update(row).eq("id", id).eq("updated_at", stamp).select();
   let { data: updated, error } = await write();
-  if (error) return dbFail("caseAutosave", error);
+  if (error) return lostWrite(error);
   if (!updated || !updated.length) {
     /* R82 · A5, one field at a time: somebody else wrote this case. If they left these fields alone the
        write simply goes again on the fresh stamp; if they changed one of them, the operator chooses. */
-    const { data: theirs } = await db.from("cases").select("*").eq("id", id).single();
+    const { data: theirs, error: rErr } = await db.from("cases").select("*").eq("id", id).single();
+    if (!theirs && isNetFail(rErr)) return lostWrite(rErr);
     if (!theirs) return toast("Not saved — this case could not be re-read. Close it and open it again.");
     const clash = Object.keys(row).filter((n) => n in now && !cfSame(theirs[n], c[n]) && !cfSame(theirs[n], row[n]));
     if (clash.length && !(await askConfirm(`A colleague changed ${clash.map(auditFieldLabel).join(", ")} while this was open. Keep what you entered?`, "Keep mine"))) {
@@ -12638,12 +12694,16 @@ async function saveCaseFields(k, form, base) {
     }
     stamp = theirs.updated_at;
     ({ data: updated, error } = await write());
-    if (error) return dbFail("caseAutosave", error);
+    if (error) return lostWrite(error);
     if (!updated || !updated.length) return toast("Not saved — the case changed again underneath. Change that field once more.");
   }
-  const { data: after } = await db.from("cases").select("updated_at").eq("id", id).single();
-  if (after && after.updated_at && onScreen()) openedUpdatedAt = after.updated_at;   // R18-D1 — our own write must not trip the next one
+  /* R18-D1 — our own write must not trip the next one. R144 · S3: the stamp comes back with the write itself
+     (cases_touch is a BEFORE trigger and no AFTER trigger writes the case); a second read only if it did not. */
+  let fresh = updated[0] && updated[0].updated_at;
+  if (!fresh) { const { data: after } = await db.from("cases").select("updated_at").eq("id", id).single(); fresh = after && after.updated_at; }
+  if (fresh && onScreen()) openedUpdatedAt = fresh;
   const wasStage = c.stage, cols = Object.keys(row);
+  autosaveSaved(form, cols);
   Object.assign(c, row);
   cols.forEach((n) => { if (n in now) base[n] = row[n]; });
   if (lost) {
@@ -12667,8 +12727,8 @@ async function saveCaseFields(k, form, base) {
   k.caseRedraw = ("stage" in row || "case_kind" in row) ? "now" : (k.caseRedraw || "tab");
   clearTimeout(caseAutosaveTimer);
   caseAutosaveTimer = setTimeout(() => {
-    wtMarkStale(); loadPipeline(); loadDashboard(); // R55 · F3 — a case write must re-run the checker
-    if ($("#page-data") && !$("#page-data").classList.contains("hidden")) loadDataHealth();
+    wtMarkStale();   // R55 · F3 — a case write must re-run the checker
+    if (!$("#modal-backdrop").classList.contains("hidden")) behindStale = true; else reloadBehind();
   }, 600);
 }
 /* R121 — SAVE AS YOU GO, ON A CLIENT TOO. The same shape as the case: an existing client on the full-width record has
@@ -12702,20 +12762,24 @@ function wireClientAutosave(k) {
   const live = () => $("#client-form") === form && !$("#modal-backdrop").classList.contains("hidden");
   let chain = Promise.resolve();
   form.addEventListener("change", () => {
-    chain = chain.then(() => saveClientFields(k, form, base)).catch((e) => { console.error(e); toast("Not saved — " + (e && e.message ? e.message : "something went wrong")); });
+    form.nxPending = (form.nxPending || 0) + 1;
+    chain = chain.then(() => saveClientFields(k, form, base)).catch((e) => { console.error(e); toast("Not saved — " + (e && e.message ? e.message : "something went wrong")); }).then(() => { form.nxPending--; });
+    form.nxChain = chain;
   });
   // The side column (contact line, last contact) is drawn once; it catches up on the next change of tab.
   const tabs = $("#modal .rec-tabs");
   if (tabs) tabs.addEventListener("click", () => { if (k.clientRedraw) chain.then(() => { if (live() && !hasUnsavedModalEdits()) openClient(id); }); });
 }
 async function saveClientFields(k, form, base) {
+  if (form.nxClosed) return;
   const { id, c } = k;
   await Promise.resolve();
   const strip = $("#signedout-strip");
   if (strip && !strip.classList.contains("hidden")) return;   // signed out: the edit stays in the form and goes with the next one
   const now = clientFormRow(form), row = {};
-  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n])) row[n] = now[n]; });
-  if (!Object.keys(row).length) return;
+  Object.keys(now).forEach((n) => { if (!cfSame(now[n], base[n]) || autosaveDoubt(form, n)) row[n] = now[n]; });
+  if (!Object.keys(row).length) return autosaveSaved(form, null);
+  const lostWrite = (error) => { if (autosaveUnsaved(form, Object.keys(row))) dbFail("clientAutosave", error); };
   const field = (n) => form.elements[n];
   const back = (n) => {
     const f = field(n);
@@ -12736,10 +12800,11 @@ async function saveClientFields(k, form, base) {
   if (!stamp) { const { data: cur } = await db.from("clients").select("updated_at").eq("id", id).single(); stamp = cur ? cur.updated_at : null; }
   const write = () => db.from("clients").update(row).eq("id", id).eq("updated_at", stamp).select();
   let { data: updated, error } = await write();
-  if (error) return dbFail("clientAutosave", error);
+  if (error) return lostWrite(error);
   if (!updated || !updated.length) {
     // Somebody else wrote this client. If they left these fields alone the write goes again on the fresh stamp.
-    const { data: theirs } = await db.from("clients").select("*").eq("id", id).single();
+    const { data: theirs, error: rErr } = await db.from("clients").select("*").eq("id", id).single();
+    if (!theirs && isNetFail(rErr)) return lostWrite(rErr);
     if (!theirs) return toast("Not saved — this client could not be re-read. Close it and open it again.");
     const clash = Object.keys(row).filter((n) => !cfSame(theirs[n], c[n]) && !cfSame(theirs[n], row[n]));
     if (clash.length && !(await askConfirm(`A colleague changed ${clash.map(auditFieldLabel).join(", ")} while this was open. Keep what you entered?`, "Keep mine"))) {
@@ -12748,11 +12813,12 @@ async function saveClientFields(k, form, base) {
     }
     stamp = theirs.updated_at;
     ({ data: updated, error } = await write());
-    if (error) return dbFail("clientAutosave", error);
+    if (error) return lostWrite(error);
     if (!updated || !updated.length) return toast("Not saved — the client changed again underneath. Change that field once more.");
   }
   if (onScreen()) await refreshOpenedClientStamp(id);   // R18-D1 — our own write must not trip the next one
   const was = { email: c.email, phone: c.phone }, cols = Object.keys(row);
+  autosaveSaved(form, cols);
   Object.assign(c, row);
   cols.forEach((n) => { base[n] = row[n]; });
   cols.forEach((n) => {
@@ -27004,6 +27070,13 @@ window.closeModal = function () {
   // alone left a dead entry, so the first Back after a Save/Cancel appeared to do nothing.
   const ownedEntry = !!currentModal && !closingFromPopstate;
   $("#modal-backdrop").classList.add("hidden");
+  /* R144 · S1: a closed record's form stays in the page until the next one is drawn. After "Discard changes"
+     nothing it still had waiting may be sent — no timer, "online" event or queued write. Any other close
+     (a button that opens something else) leaves a queued save to finish: nobody asked for it to be dropped. */
+  if (modalDiscarded) document.querySelectorAll("#modal form[data-autosave]").forEach((f) => { f.nxClosed = true; clearTimeout(f.nxRetryT); delete f.dataset.unsaved; });
+  modalDiscarded = false;
+  modalDiscardOk = false;
+  if (behindStale) reloadBehind();   // R144 · S3
   if (modalPrevFocus && typeof modalPrevFocus.focus === "function") modalPrevFocus.focus();
   modalPrevFocus = null;
   currentModal = null; // BUILD 7a — this modal no longer owns a history entry
@@ -27044,19 +27117,35 @@ function modalFormState() {
   return parts.join("\u001f"); // unit separator: cannot occur in typed text, so fields cannot run together
 }
 function snapshotModalState() { modalSnapshot = modalFormState(); }
-function hasUnsavedModalEdits() { return hasUnsavedLogCall() || modalFormState() !== modalSnapshot; }
+function hasUnsavedModalEdits() { return hasUnsavedLogCall() || modalFormState() !== modalSnapshot || !!document.querySelector("#modal form[data-unsaved]"); }   // R144 · S1
 // User-initiated "abandon the modal" paths — as opposed to closeModal() itself, which is also called after
 // successful saves/deletes elsewhere and shouldn't be gated behind a confirm() there.
 async function closeModalGuarded() {
   // R110 · C4 — Escape does not blur: leave the box first so what was typed in it is saved, not dropped.
   const typing = document.activeElement;
   if (typing && typing.form && typing.form.dataset.autosave) typing.blur();
+  /* R144 · S1: …and wait for that write, so one that fails is asked about here, on the record, not announced by a
+     toast after the record has gone. A write still out after four seconds counts as unsaved: the same question. */
+  const saving = $("#modal form[data-autosave]"), was = currentModal;
+  if (saving && saving.nxChain) {
+    /* The wait hands the page back to the user. If, by the time it ends, this record has gone or another has been
+       opened in its place, there is nothing left for this close to do — going Back now would close the new one. */
+    const gone = () => currentModal !== was || !saving.isConnected || $("#modal-backdrop").classList.contains("hidden");
+    const slow = await Promise.race([saving.nxChain.then(() => false), new Promise((r) => setTimeout(() => r(true), 4000))]);
+    if (gone()) return;
+    if (slow) {
+      // Not "discard": a write already on its way cannot be called back, and the question must not pretend it can.
+      if (!(await confirmDestructive({ title: "A save has not finished", body: "The last change is still on its way. It may yet be saved, or it may be lost. Close the record anyway?", cancelLabel: "Keep waiting", okLabel: "Close anyway" }))) return;
+      if (gone()) return;
+      modalDiscardOk = true;   // asked and answered: neither the Back handler nor the check below asks again
+    }
+  }
   // BUILD 7a — for a history-tracked modal, close via Back so the pushed entry is popped and history
   // stays in sync; the popstate handler runs the dirty guard (and re-pushes if the user cancels).
   if (currentModal) { history.back(); return; }
   // R74 · B3 — the house dialog replaces confirm(DISCARD_PROMPT). Same predicate, same outcome:
   // "Keep editing" leaves the modal exactly as it was, "Discard changes" closes it.
-  if (hasUnsavedModalEdits() && !(await confirmDiscard("this record"))) return;
+  if (!modalDiscardOk && hasUnsavedModalEdits()) { if (!(await confirmDiscard("this record"))) return; modalDiscarded = true; }
   closeModal();
 }
 $("#modal-backdrop").addEventListener("click", (e) => { if (e.target === $("#modal-backdrop")) closeModalGuarded(); });
@@ -27580,6 +27669,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r143";   // R89
+window.__nxTag_app = "r144";   // R89
 
 init();
