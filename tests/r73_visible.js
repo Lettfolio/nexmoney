@@ -658,6 +658,7 @@ const boxes = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(
       const btn = document.querySelector("#cs-logcall-btn");
       if (btn) btn.click();
       await new Promise((r) => setTimeout(r, 700));
+      const fc = document.querySelector(".fu-chip"); if (fc) fc.click();   // R145 · F7: on a phone the follow-up fields show once a follow-up is chosen
       const t = document.querySelector("#cs-call-fu-title");
       if (!t) return { none: true };
       const lbl = t.parentElement.querySelector(".cs-call-fu-lbl");

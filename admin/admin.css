@@ -2527,7 +2527,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .unactioned-rate { font-variant-numeric: tabular-nums; }
 .unactioned-more { margin-top: 4px; }
 /* The log-call panel's own explanation of the two R70 rules. */
-.cs-call-help { margin: 6px 0 8px; font-size: 12px; line-height: 1.5; }
+.cs-call-help { margin: 6px 0 8px; font-size: 12px; line-height: 1.5; } .brief-call-out { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .client-contact-line { align-items: center; } .cs-dial-btn { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }   /* R145 */
 .cs-sticky-actions {
   position: sticky;
   top: 0;
@@ -3388,7 +3388,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .brief-lead-actions .btn-danger { min-width: 44px; }
   /* The log-call panel's own footer, in the case modal and in the Retention overlay alike — and every other modal footer with it. */
   #cs-call-save, #cs-call-cancel,
-  .modal .modal-actions .btn, #overlay-modal .modal-actions .btn { min-height: 44px; } #overlay-modal .cs-logcall-panel > div:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--white); padding: 8px 0; margin-bottom: -8px; } #overlay-modal:has(> .cs-logcall-panel) > .panel-sub, #overlay-modal .cs-call-help { display: none; }   /* R143 · F7: Save call stays on the screen */
+  .modal .modal-actions .btn, #overlay-modal .modal-actions .btn { min-height: 44px; } #overlay-modal .cs-logcall-panel > div:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--white); padding: 8px 0; margin-bottom: -8px; } #overlay-modal:has(> .cs-logcall-panel) > .panel-sub, #overlay-modal .cs-call-help { display: none; }   /* R143 · F7: Save call stays on the screen */ #overlay-modal .cs-logcall-panel:not(.fu-open) .cs-call-fu-row, #overlay-modal .cs-logcall-panel:not(.fu-open) label[for="cs-call-fu-title"] { display: none; }   /* R145 · F7: follow-up fields once a follow-up is chosen */
   /* Seam with build B: B owns the .ret-row-chip BASE class (it is part of the button scale). */
   .ret-row-chip { min-height: 44px; }
 
