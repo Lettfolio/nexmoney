@@ -9424,6 +9424,8 @@ function briefActions(it) {
         + leadRoutingHtml(it.lead_id)
         + `<span class="brief-lead-actions">`
         + `<button class="btn btn-sm btn-primary" ${actAttr("acceptLead", it.lead_id, "$event")}>Accept</button>`
+        + (ROW_ONE() ? `<button class="btn btn-sm lead-review-btn" ${actAttr("reviewLead", it.lead_id)} title="Read the whole enquiry before deciding">Review</button>`
+          + `<button class="btn btn-sm lead-junk-btn" ${actAttr("junkLead", it.lead_id)} title="Spam or a test — remove it in one press. Its acknowledgement email is cancelled if it has not gone.">Junk as spam</button>` : "")
         + `<button class="btn btn-sm btn-danger" aria-label="Discard lead" title="Discard this enquiry — you'll be asked why, and the reason is kept" ${actAttr("discardLead", it.lead_id)}>✕</button>`
         + `</span>`;
     /* R12a K-5 — the same two verbs the Emails row offers, in the order that fixes it: the address is wrong,
@@ -9793,6 +9795,7 @@ function briefMoreHtml(row) {
     + `</details>`;
 }
 function briefTitleClickAttr(it) {
+  if (it.kind === "lead_new" && it.lead_id && ROW_ONE()) return actAttr("reviewLead", it.lead_id);   // R146: the row's name opens the enquiry in full
   if (it.kind === "appt_today" && it.appt_id) return actAttr("openAppt", it.appt_id);
   if (it.case_id) return actAttr("openCase", it.case_id);
   if (it.client_id) return actAttr("openClient", it.client_id);
@@ -9815,6 +9818,7 @@ const briefOwnerAttr = (it) => (it && it.owner ? ` data-brief-owner="${esc(it.ow
 /* R87 · today (A5, 02 #4): the 📞 / 💬 pair sits ON the sub-line, after the owner, not on a third line of its
    own: a task row is title + one line, so it fits the 64px budget. */
 function briefSubLineHtml(it) {
+  if (it.kind === "lead_new" && it.lead && ROW_ONE()) return leadSubLineHtml(it);
   const phone = briefPhoneHtml(it);
   // R88 · A — `__subHtml` is pre-escaped markup a folded-in row adds to its one line (the radar's rate end).
   return `<div class="s">${esc(it.sub || "")}${it.__subHtml || ""}${briefOwnerSuffix(it)}${phone ? ` <span class="brief-phone">${phone}</span>` : ""}</div>`;
@@ -10245,8 +10249,13 @@ window.briefCallDone = function (taskId, caseId, btn) {
   const menu = btn.closest("details.row-more"); if (menu) menu.removeAttribute("open");
   const first = main.querySelector(".brief-call-out button"); if (first) first.focus();
 };
-/** @type {Map<string, string>} */
-const briefCallNoted = new Map();
+/* R146: kept for the browser tab, so a refresh between the failed task write and the retry does not file the note
+   twice. The day is part of the value: tomorrow's call on the same task is a new call. */
+const briefCallNoted = {
+  /** @param {string} id */ get(id) { try { const v = sessionStorage.getItem("nx-call-noted:" + id) || "", day = localDateStr() + "|"; return v.startsWith(day) ? v.slice(day.length) : null; } catch (_) { return null; } },
+  /** @param {string} id @param {string} o */ set(id, o) { try { sessionStorage.setItem("nx-call-noted:" + id, localDateStr() + "|" + o); } catch (_) { /* private mode: the retry writes the note again, as before */ } },
+  /** @param {string} id */ delete(id) { try { sessionStorage.removeItem("nx-call-noted:" + id); } catch (_) { /* nothing to clear */ } },
+};
 /** @type {Set<string>} */
 const briefCallBusy = new Set();   // one outcome at a time per task: a quick second press on another chip is ignored
 window.briefCallOutcome = async function (taskId, caseId, outcome) {
@@ -17522,8 +17531,10 @@ function upgradeSelectToCombobox(selectEl, opts) {
         if (on && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
       });
     };
+    let typedQ = "";   // R146 · P3: what was typed before a pick, so "+ New client…" can carry the name across
     const choose = (o) => {
       if (!o) return;
+      selectEl.dataset.typed = typedQ; typedQ = "";
       selectEl.value = o.value;
       sync();
       close();
@@ -17541,6 +17552,7 @@ function upgradeSelectToCombobox(selectEl, opts) {
     input.addEventListener("input", () => {
       // Emptying the box means "nobody" — the same thing the empty option means.
       if (!input.value.trim()) clearToEmpty();
+      typedQ = input.value.trim();
       paint(input.value);
     });
     input.addEventListener("keydown", (e) => {
@@ -18851,6 +18863,13 @@ function wireCaseFormLive(k) {
   const clientSel = $("#case-client-select");
   clientSel.onchange = () => {
     $("#nc-new-client-fields").classList.toggle("hidden", clientSel.value !== "__new__");
+    // R146 · P3: a name typed in the Client box is not typed again; the next empty box takes the cursor.
+    if (ROW_ONE() && clientSel.value === "__new__") {
+      const els = $("#case-form").elements, fn = els.nc_first_name, ln = els.nc_last_name, typed = (clientSel.dataset.typed || "").trim();
+      if (typed && fn && ln && !fn.value && !ln.value) { const parts = typed.split(/\s+/); ln.value = parts.length > 1 ? parts.pop() : ""; fn.value = parts.join(" "); }
+      const next = [fn, ln, els.nc_email, els.nc_phone].find((el) => el && !el.value);
+      setTimeout(() => { if (next) next.focus(); }, 0);
+    }
     /* R9-1: the two selects must never be able to name the same person. The candidate list was built for the
        client this case had when the modal opened… */
     caseSyncReferrerOptions(clientSel);
@@ -19062,11 +19081,12 @@ async function saveCase(k) {
       // exactly what Data Health flags, so refresh it if that page is the one behind the modal.
       if ($("#page-data") && !$("#page-data").classList.contains("hidden")) loadDataHealth();
     } else {
-      const { error } = await db.from("cases").insert(row);   // R90 · B — no M-migration retry ladder
+      const { data: made, error } = await db.from("cases").insert(row).select("id").single();   // R90 · B — no M-migration retry ladder
       if (error) return dbFail("openCase", error);
       closeModal(); toast("Case saved");
       wtMarkStale(); loadPipeline(); loadDashboard(); // R55 · F3 — a case write must re-run the checker
       if ($("#page-data") && !$("#page-data").classList.contains("hidden")) loadDataHealth();
+      if (ROW_ONE() && made && made.id) openCase(made.id);   // R146 · P3: the new case opens, ready for its first task
     }
   } finally { saveBtn.disabled = false; }
 }
@@ -24257,6 +24277,71 @@ function promptLeadDiscardReason(who) {
     };
   });
 }
+/* R146: READ AN ENQUIRY, THEN ACCEPT IT OR JUNK IT. The lead row showed the type and the email only; the phone,
+   the property value and the message were held and never shown before Accept. The row's second line now carries
+   them (review item P9), and the row's name or Review opens the whole enquiry with the three things that can be
+   done to it. "Junk as spam" is the discard dialog's spam reason in one press, with Undo. */
+function leadSubLineHtml(it) {
+  const l = it.lead, msg = String(l.message || "").replace(/\s+/g, " ").trim();
+  const bits = [l.enquiry_type || "enquiry", l.email, Number(l.property_value) > 0 ? fmtM(l.property_value) : ""].filter(Boolean).map(esc).join(" · ");
+  const phone = l.phone ? phoneActionsHtml(l.phone, { name: l.name || "" }) : "";
+  return `<div class="s">${bits}${briefOwnerSuffix(it)}${phone ? ` <span class="brief-phone">${phone}</span>` : ""}</div>`
+    + (msg ? `<div class="s lead-msg" title="Open the enquiry to read it in full">“${esc(msg.length > 110 ? msg.slice(0, 110) + "…" : msg)}”</div>` : "");
+}
+window.reviewLead = async function (id) {
+  const { data: l, error } = await db.from("leads").select("*").eq("id", id).maybeSingle();
+  if (error) return dbFail("reviewLead", error, "Couldn't open that enquiry — " + error.message);
+  if (!l || l.status !== "new") return window.openLeadInToday(id);
+  const row = (label, html) => (html ? `<div class="lead-fact"><span class="lead-fact-l">${label}</span><span class="lead-fact-v">${html}</span></div>` : "");
+  const mins = leadAgeMins(l.created_at);
+  const act = await openOverlay(`
+    <h3>${esc(l.name || "Website enquiry")}</h3>
+    <p class="panel-sub">Website enquiry${l.enquiry_type ? " · " + esc(l.enquiry_type) : ""}${l.created_at ? " · received " + esc(fmtDT(l.created_at)) + (mins != null ? ` (${esc(fmtWaitMins(mins))} ago)` : "") : ""}</p>
+    <div class="lead-facts" id="lead-review">
+      ${row("Phone", l.phone ? telLink(l.phone) : "")}
+      ${row("Email", l.email ? mailLink(l.email) : "")}
+      ${row("Property value", Number(l.property_value) > 0 ? esc(fmtM(l.property_value)) : "")}
+      ${row("Sent from", l.source_page ? esc(l.source_page) : "")}
+      ${row("Message", l.message ? `<span class="lead-fact-msg">${esc(l.message)}</span>` : `<span class="cs-muted">No message was written.</span>`)}
+    </div>
+    <div class="modal-actions">
+      <div><button type="button" class="btn btn-danger" data-lead-do="junk" title="Spam or a test — remove it. Its acknowledgement email is cancelled if it has not gone.">Junk as spam</button></div>
+      <div class="right">
+        <button type="button" class="btn" data-lead-do="discard" title="Discard for another reason — you'll be asked why">Discard…</button>
+        <button type="button" class="btn btn-primary" data-lead-do="accept">Accept</button>
+      </div>
+    </div>`, (finish, box) => {
+    box.querySelectorAll("[data-lead-do]").forEach((b) => (b.onclick = () => finish(b.dataset.leadDo)));
+    setTimeout(() => { const a = box.querySelector('[data-lead-do="accept"]'); if (a) a.focus(); }, 0);   // the overlay focuses its first button, which here is Junk
+  });
+  if (act === "accept") return window.acceptLead(id);
+  if (act === "junk") return window.junkLead(id);
+  if (act === "discard") return window.discardLead(id);
+  return null;
+};
+/** @type {Set<string>} */
+const leadJunkBusy = new Set();
+window.junkLead = async function (id) {
+  if (leadJunkBusy.has(id)) return false;
+  leadJunkBusy.add(id);
+  try {
+    const { data: gone, error } = await db.from("leads").update({ status: "discarded", discard_reason: "spam" }).eq("id", id).eq("status", "new").select("id");
+    if (error) return dbFail("junkLead", error, "Couldn't junk that enquiry — " + error.message);
+    if (!gone || !gone.length) { toast("That enquiry has already been dealt with."); await loadBriefing(); return false; }
+    // Nobody writes back to spam: an acknowledgement still waiting to send is withdrawn (and put back by Undo).
+    const { data: acks, error: aErr } = await db.from("email_queue").update({ status: "cancelled" }).eq("lead_id", id).eq("email_type", "lead_ack").eq("status", "queued").select("id");
+    const ackIds = aErr ? [] : (acks || []).map((a) => a.id);
+    toast("Junked as spam" + (ackIds.length ? " · its acknowledgement email was cancelled" : aErr ? " · its acknowledgement email could not be cancelled — see Operations, Emails" : ""), { label: "Undo", onClick: async () => {
+      const { data: back, error: uErr } = await db.from("leads").update({ status: "new", discard_reason: null }).eq("id", id).eq("status", "discarded").select("id");
+      if (uErr || !back || !back.length) return uErr ? dbFail("junkLeadUndo", uErr, "Couldn't put that enquiry back — " + uErr.message) : toast("That enquiry could not be put back — it has changed since.");
+      if (ackIds.length) await db.from("email_queue").update({ status: "queued" }).in("id", ackIds).eq("status", "cancelled");
+      toast("Enquiry put back");
+      loadBriefing();
+    } });
+    await loadBriefing();
+    return true;
+  } finally { leadJunkBusy.delete(id); }
+};
 window.discardLead = async function (id) {
   const { data: lead } = await db.from("leads").select("*").eq("id", id).single();
   const why = await promptLeadDiscardReason((lead && lead.name) || "This enquiry");
@@ -27785,6 +27870,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r145";   // R89
+window.__nxTag_app = "r146";   // R89
 
 init();

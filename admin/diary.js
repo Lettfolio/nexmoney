@@ -1104,6 +1104,23 @@ async function apptClashFor(staffId, startAt, endAt, excludeId) {
    case modal (they share one host), and Save closed the lot, dumping the operator back on whatever page was
    underneath — so booking a fact find while reading a case cost the case, its scroll position and the train of
    thought that started the booking. … */
+/* R146 · P6: the first half-hour from now, inside 09:00–18:00 on a working day, that does not double-book this
+   adviser. Twelve slots are tried; a read that fails just returns the slot it was trying. */
+async function apptNextFree(staffId, mins) {
+  const d = new Date(); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() < 30 ? 30 : 60);
+  const intoHours = () => {
+    if (d.getHours() < 9) d.setHours(9, 0, 0, 0);
+    if (d.getHours() >= 18) { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+    while (d.getDay() === 0 || d.getDay() === 6) { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+  };
+  for (let i = 0; i < 12; i++) {
+    intoHours();
+    try { if (!(await apptClashFor(staffId, d, new Date(d.getTime() + (mins || 60) * 60000), null))) break; } catch (_) { break; }
+    d.setMinutes(d.getMinutes() + 30);
+  }
+  intoHours();
+  return d;
+}
 window.openApptFromCase = function (apptId, caseId) { return window.openAppt(apptId, {}, { returnCaseId: caseId }); };
 window.openAppt = async function (id, presets = {}, openOpts = {}) {
   const returnCaseId = openOpts.returnCaseId || null;
@@ -1173,8 +1190,10 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
   // so this is the one that round-trips.
   const pad2 = (n) => String(n).padStart(2, "0");
   const formDateStr = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const dateVal = formDateStr(start || new Date());
-  const timeVal = start ? `${pad2(start.getHours())}:${pad2(start.getMinutes())}` : "10:00";
+  // R146 · P6: a new appointment opens on the adviser's next free half-hour, not a fixed 10:00 today.
+  const slot = start || (!id && ROW_ONE() ? await apptNextFree(a.staff_id || defaultAssignee(null), mins) : null);
+  const dateVal = formDateStr(slot || new Date());
+  const timeVal = slot ? `${pad2(slot.getHours())}:${pad2(slot.getMinutes())}` : "10:00";
   /* R12b · W-17: the outcome controls exist on an EXISTING appointment whose day has arrived: anything
      already started, plus the rest of today. A row that already carries an outcome always shows them… */
   const apptOutcomeOn = !!id && (!start || localDateStr(start) <= localDateStr() || isApptOutcome(a.outcome));
@@ -1196,6 +1215,7 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
       </div>
       <label>Date<input name="date" type="date" required value="${dateVal}"></label>
       <label>Time<input name="time" type="time" required value="${timeVal}"></label>
+      ${ROW_ONE() ? `<div class="full due-chips" id="appt-date-chips"><span class="due-chips-lbl">Day:</span><button type="button" class="btn btn-sm" data-appt-days="0">Today</button><button type="button" class="btn btn-sm" data-appt-days="1">Tomorrow</button><button type="button" class="btn btn-sm" data-appt-days="7">+1 week</button></div>` : ""}
       <label>Duration (mins)<input name="mins" type="number" value="${mins}"></label>
       
       <p class="dq-notice full hidden" id="appt-past-note">This books into the past — recording something that already happened?</p>
@@ -1230,6 +1250,8 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
       </div>
     </div>`;
   openModal();
+  // R146 · P6: on a touch screen a new appointment opens without the keyboard over the form.
+  if (ROW_ONE() && !id && window.matchMedia && window.matchMedia("(pointer: coarse)").matches) { const h = /** @type {HTMLElement|null} */ ($("#modal h3")); if (h) { h.tabIndex = -1; h.focus(); } }
   // R74 · B2 — required marks up front, inline errors cleared on the edit that fixes them.
   markRequiredFields("#appt-form");
   const apptFormEl = $("#appt-form");
@@ -1258,6 +1280,14 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
     el.value = b.dataset.apptTitle;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.focus();
+  }));
+  // R146 · P6: the task box's day chips, on the appointment. A relative day rolls off a weekend.
+  document.querySelectorAll("#appt-date-chips [data-appt-days]").forEach((b) => (/** @type {HTMLElement} */ (b).onclick = () => {
+    const el = $("#appt-form") && $("#appt-form").elements["date"]; if (!el) return;
+    const n = Number(/** @type {HTMLElement} */ (b).dataset.apptDays), d = new Date(); d.setDate(d.getDate() + n);
+    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    el.value = n ? weekendRollYmd(ymd).date : ymd;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
   }));
   const openClientBtn = $("#appt-open-client");
   /* R6FIX-1 — this is a genuine "arriving from a case context": the appointment we are leaving
@@ -1452,4 +1482,4 @@ window.openAppt = async function (id, presets = {}, openOpts = {}) {
 
 /* R90 · F: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_diary = "r145";   // R89 — the CTO bumps all seven together at each gate
+window.__nxTag_diary = "r146";   // R89 — the CTO bumps all seven together at each gate
