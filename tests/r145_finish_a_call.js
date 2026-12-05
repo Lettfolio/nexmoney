@@ -60,11 +60,18 @@ const URL = "http://localhost:8099/admin/mock.html?as=p4";
   notes = await tbl(p, "case_notes", { case_id: caseId }); task = (await tbl(p, "case_tasks", { id: taskId }))[0];
   ok("A11 · Done, no note is the old tick: task closed, no note written", !!task.done_at && notes.length === notes0 + 2, J({ n: notes.length - notes0 }));
   await p.evaluate(() => { const a = document.querySelector("#toast-action"); if (a) a.click(); }); await p.waitForTimeout(900);
+  // two different outcomes pressed in the same instant: one call, one note
+  const nQ = (await tbl(p, "case_notes", { case_id: caseId })).length;
+  await pressDone(p, taskId); await p.waitForTimeout(150);
+  await p.evaluate(() => { const bs = [...document.querySelectorAll(".brief-call-out button")]; bs.find((y) => y.textContent.trim() === "No answer").click(); bs.find((y) => y.textContent.trim() === "Spoke — actioned").click(); }); await p.waitForTimeout(1000);
+  task = (await tbl(p, "case_tasks", { id: taskId }))[0]; notes = await tbl(p, "case_notes", { case_id: caseId });
+  ok("A11b · two outcomes pressed at once file one note and apply that one outcome", notes.length === nQ + 1 && notes[notes.length - 1].body === "Call: No answer" && !task.done_at && task.due_date === tmr, J({ n: notes.length - nQ, due: task.due_date, done: task.done_at }));
+  await p.evaluate(async (id) => { await window.__mockDb.from("case_tasks").update({ due_date: localDateStr() }).eq("id", id); await window.loadBriefing(); }, taskId); await p.waitForTimeout(900);
   // a note that cannot be written leaves the task alone
   await p.evaluate(() => { const from = db.from.bind(db); window.__deadIns = "case_notes"; db.from = (t) => { const q = from(t); if (t === window.__deadIns) q.insert = () => Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" } }); return q; }; });
   await pressDone(p, taskId); await p.waitForTimeout(150); await chip(p, "Spoke — actioned"); await p.waitForTimeout(900);
   task = (await tbl(p, "case_tasks", { id: taskId }))[0];
-  ok("A12 · if the note cannot be saved the task is not closed", !task.done_at && (await tbl(p, "case_notes", { case_id: caseId })).length === notes0 + 2);
+  ok("A12 · if the note cannot be saved the task is not closed", !task.done_at && (await tbl(p, "case_notes", { case_id: caseId })).length === notes0 + 3);
   await p.evaluate(() => { window.__deadIns = null; });
   // the note saves but the task write fails: the same outcome pressed again retries the task and files no second note
   await p.evaluate(() => window.loadBriefing()); await p.waitForTimeout(900);   // A12 left the outcomes open on the row

@@ -9,7 +9,7 @@ Everything visible is real mode only (`ROW_ONE()`); the harness seam keeps the o
 - No answer / Left voicemail: files "Call: No answer" on the case and moves **this** task to the next working day. No second task.
 - Spoke — …: files the note and closes the task. The toast offers "Reopen task".
 - Done, no note: the old tick.
-- If the note cannot be saved the task is left as it was. If the note saves and the task write fails, pressing the same outcome again retries the task only; the note is not filed twice (`briefCallNoted`, added after review).
+- If the note cannot be saved the task is left as it was. If the note saves and the task write fails, pressing the same outcome again retries the task only; the note is not filed twice (`briefCallNoted`, added after review). Two outcomes pressed at once on one task: the first is applied and the second ignored (`briefCallBusy`, added after review).
 - `briefCallDone`, `briefCallOutcome`; the four outcomes are one list (`CALL_OUTCOMES`) shared with the Log call sheet.
 
 **F5 (rest) — Log call answers the call task it was for.**
@@ -31,4 +31,4 @@ Everything visible is real mode only (`ROW_ONE()`); the harness seam keeps the o
 
 Not done here: closing an open "Call again" task when a later call from the sheet connects (the row's Done does that); C2.
 
-Tests: `tests/r145_finish_a_call.js` (42). Eight tags → r145.
+Tests: `tests/r145_finish_a_call.js` (43). Eight tags → r145.

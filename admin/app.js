@@ -10247,7 +10247,14 @@ window.briefCallDone = function (taskId, caseId, btn) {
 };
 /** @type {Map<string, string>} */
 const briefCallNoted = new Map();
+/** @type {Set<string>} */
+const briefCallBusy = new Set();   // one outcome at a time per task: a quick second press on another chip is ignored
 window.briefCallOutcome = async function (taskId, caseId, outcome) {
+  if (briefCallBusy.has(taskId)) return false;
+  briefCallBusy.add(taskId);
+  try { return await briefCallOutcomeRun(taskId, caseId, outcome); } finally { briefCallBusy.delete(taskId); }
+};
+async function briefCallOutcomeRun(taskId, caseId, outcome) {
   if (!outcome) return window.briefDone(taskId);
   // The note is written once: if the task write then fails, pressing the same outcome again only retries the task.
   if (briefCallNoted.get(taskId) !== outcome) {
@@ -10266,7 +10273,7 @@ window.briefCallOutcome = async function (taskId, caseId, outcome) {
   }
   loadBriefing();
   return !error;
-};
+}
 /* R145 · P5: Log call from a client. One case, or one open case, is the answer; otherwise the adviser picks. */
 window.clientLogCall = async function (clientId, caseId) {
   let target = caseId || null;
