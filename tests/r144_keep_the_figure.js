@@ -89,6 +89,14 @@ const J = (x) => JSON.stringify(x);
   ok("A14 · Back from a box whose save succeeds saves it and closes, without a question", t.closed && t.db === 166666 && !/^#case\//.test(t.hash), J(t));
   await openCase();
 
+  await p.evaluate(() => { window.__dead = "cases"; }); await type('#case-form [name="loan_amount"]', "144444");
+  await p.keyboard.press("Escape"); await p.waitForTimeout(600);
+  await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Discard changes").click()); await p.waitForTimeout(700);
+  await p.evaluate(() => { window.__dead = null; window.dispatchEvent(new Event("online")); const f = document.querySelector("#case-form"); if (f) f.dispatchEvent(new Event("change", { bubbles: true })); }); await p.waitForTimeout(900);
+  t = await p.evaluate(async (id) => ({ closed: !document.querySelector("#modal").checkVisibility(), db: (await window.__mockDb.from("cases").select("loan_amount").eq("id", id).single()).data.loan_amount, flag: (document.querySelector("#case-form") || { dataset: {} }).dataset.unsaved || null }), caseId);
+  ok("A15 · a discarded figure is never written afterwards — not when the connection returns, not by a late retry", t.closed && t.db !== 144444 && t.flag === null, J(t));
+  await openCase();
+
   console.log("§C — the pages behind the record");
   await p.evaluate(() => { window.__calls.length = 0; }); await type('#case-form [name="loan_amount"]', "205000"); await p.waitForTimeout(1300);
   t = await p.evaluate(() => ({ n: window.__calls.length, briefing: window.__calls.filter((c) => c === "rpc:get_briefing").length, calls: [...new Set(window.__calls)] }));

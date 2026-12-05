@@ -12548,7 +12548,7 @@ const caseAutosaves = (id) => !!id && ROW_ONE();
    again when the connection returns (and three times on a timer), and the first failure alone raises a toast.
    Nothing is put back: what was typed stays in the box, and stays different from `base`, so the next save sends it. */
 function autosaveUnsaved(form, cols) {
-  const retry = () => { if (form.isConnected && form.dataset.unsaved) form.dispatchEvent(new Event("change", { bubbles: true })); };
+  const retry = () => { if (form.isConnected && form.dataset.unsaved && !form.nxClosed) form.dispatchEvent(new Event("change", { bubbles: true })); };
   cols.forEach((n) => {
     const f = form.elements[n], lab = f && f.closest ? f.closest("label") : null;
     if (!lab) return;
@@ -12611,6 +12611,7 @@ function wireCaseAutosave(k) {
   if (tabs) tabs.addEventListener("click", () => { if (k.caseRedraw) chain.then(redraw); });
 }
 async function saveCaseFields(k, form, base) {
+  if (form.nxClosed) return;
   const { id, c } = k;
   await Promise.resolve();   // the field's own listeners (property picker, type-ahead) have set what they set
   const strip = $("#signedout-strip");
@@ -12764,6 +12765,7 @@ function wireClientAutosave(k) {
   if (tabs) tabs.addEventListener("click", () => { if (k.clientRedraw) chain.then(() => { if (live() && !hasUnsavedModalEdits()) openClient(id); }); });
 }
 async function saveClientFields(k, form, base) {
+  if (form.nxClosed) return;
   const { id, c } = k;
   await Promise.resolve();
   const strip = $("#signedout-strip");
@@ -27062,6 +27064,9 @@ window.closeModal = function () {
   // alone left a dead entry, so the first Back after a Save/Cancel appeared to do nothing.
   const ownedEntry = !!currentModal && !closingFromPopstate;
   $("#modal-backdrop").classList.add("hidden");
+  /* R144 · S1: a closed record's form stays in the page until the next one is drawn. Anything it still had waiting
+     was either saved or knowingly discarded — no timer, "online" event or queued write may send it now. */
+  document.querySelectorAll("#modal form[data-autosave]").forEach((f) => { f.nxClosed = true; clearTimeout(f.nxRetryT); delete f.dataset.unsaved; });
   modalDiscardOk = false;
   if (behindStale) reloadBehind();   // R144 · S3
   if (modalPrevFocus && typeof modalPrevFocus.focus === "function") modalPrevFocus.focus();
