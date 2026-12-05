@@ -1813,7 +1813,7 @@ th .money-basis {
 .lead-rr { font-size: 12px; color: var(--muted); white-space: nowrap; margin-left: -4px; }
 /* Where a link from the Emails page (or a Watchtower alert) has just landed — now a My Day row. */
 @keyframes leadFlash { from { background: var(--amber-bg); } to { background: transparent; } }
-.row-item.lead-flash { animation: leadFlash 2.2s ease-out; }
+.row-item.lead-flash { animation: leadFlash 2.2s ease-out; } .lead-msg { color: var(--dark); overflow-wrap: anywhere; } .lead-facts { display: grid; gap: 10px; margin-top: 12px; } .lead-fact { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: baseline; font-size: 14px; } .lead-fact-l { font-size: 12px; font-weight: 600; color: var(--muted); } .lead-fact-v { overflow-wrap: anywhere; } .lead-fact-msg { white-space: pre-wrap; }   /* R146: the enquiry in full */
 /* A lead_ack row on the Emails page is about an enquiry, not a client. */
 .lead-email-chip { margin-left: 4px; }
 
@@ -3388,7 +3388,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .brief-lead-actions .btn-danger { min-width: 44px; }
   /* The log-call panel's own footer, in the case modal and in the Retention overlay alike — and every other modal footer with it. */
   #cs-call-save, #cs-call-cancel,
-  .modal .modal-actions .btn, #overlay-modal .modal-actions .btn { min-height: 44px; } #overlay-modal .cs-logcall-panel > div:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--white); padding: 8px 0; margin-bottom: -8px; } #overlay-modal:has(> .cs-logcall-panel) > .panel-sub, #overlay-modal .cs-call-help { display: none; }   /* R143 · F7: Save call stays on the screen */ #overlay-modal .cs-logcall-panel:not(.fu-open) .cs-call-fu-row, #overlay-modal .cs-logcall-panel:not(.fu-open) label[for="cs-call-fu-title"] { display: none; }   /* R145 · F7: follow-up fields once a follow-up is chosen */
+  .modal .modal-actions .btn, #overlay-modal .modal-actions .btn { min-height: 44px; } #overlay-modal .cs-logcall-panel > div:last-child { position: sticky; bottom: 0; z-index: 1; background: var(--white); padding: 8px 0; margin-bottom: -8px; } #overlay-modal:has(> .cs-logcall-panel) > .panel-sub, #overlay-modal .cs-call-help { display: none; }   /* R143 · F7: Save call stays on the screen */ #overlay-modal .cs-logcall-panel:not(.fu-open) .cs-call-fu-row, #overlay-modal .cs-logcall-panel:not(.fu-open) label[for="cs-call-fu-title"] { display: none; }   /* R145 · F7: follow-up fields once a follow-up is chosen */ #briefing-list { max-height: none; overflow-y: visible; } .lead-fact { grid-template-columns: 1fr; gap: 2px; } #overlay-modal .modal-actions:has([data-lead-do]) { flex-wrap: wrap; }   /* R146 · P1: on a phone the page scrolls, not a box inside it */
   /* Seam with build B: B owns the .ret-row-chip BASE class (it is part of the button scale). */
   .ret-row-chip { min-height: 44px; }
 
@@ -3527,7 +3527,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
 @media (max-width: 560px) {
   /* On a phone it spans the width it has rather than hugging one corner. */
   .toast { right: 12px; left: 12px; max-width: none; text-align: center; }
-  #case-docs .doc-row, #case-files .doc-row { flex-direction: column; }
+  #case-docs .doc-row, #case-files .doc-row { flex-direction: column; } #case-docs .doc-row { flex-direction: row; flex-wrap: wrap; align-items: center; } #case-docs .doc-row > .doc-main { flex: 1 1 130px; min-width: 0; } #modal[data-record] .rec-tabs { position: sticky; top: 44px; z-index: 2; background: var(--white); }   /* R146 · P4: a document is one block with its buttons beside it; the tabs stay under the close bar */
   #case-docs .doc-acts, #case-files .doc-acts { justify-content: flex-start; }
   .vf-label { flex-basis: 100%; }
   .vault-field { flex-wrap: wrap; }
@@ -3687,7 +3687,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .kit-row > .bulk-cb + .row-main { flex-basis: calc(100% - 44px); }
   /* R88 · A — Today's alert / radar sub-lines wrap, and their verbs and the Checks drawer are 44px. */
   .brief-side { flex-wrap: nowrap; }   /* R129: the text wraps beside its button; the button no longer drops to a line of its own */
-  .brief-side-t { white-space: normal; flex: 1 1 0; }
+  .brief-side-t { white-space: normal; flex: 1 1 0; } .brief-side:has(.brief-side-acts > .btn + .btn + .btn) { flex-wrap: wrap; } .brief-side:has(.brief-side-acts > .btn + .btn + .btn) .brief-side-t { flex-basis: 100%; }   /* R146: three buttons leave the text no room beside them */
   .brief-side-acts > .btn, .checks-tools .btn, .checks-drawer > summary { min-height: 44px; }
   /* R88 · C — Protection's select-all (#prot-bulk-all) is in the kit checkbox rule above: an older id rule (24px) would win on specificity. */
 }
