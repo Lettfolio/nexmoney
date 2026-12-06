@@ -18864,12 +18864,10 @@ function caseSyncReferrerOptions(clientSel) {
    fee the stored rate card expects is shown under "Proc fee" with a button that fills the box. Nothing is filled
    without that press: a lender with several rates gives a range, and a silently wrong fee is worse than an empty
    one. The card (proc_rates) is readable by the owner only, so for everybody else the read is empty and nothing
-   shows. One read per session. */
-let procCardP = null;
-function procCard() {
-  if (!procCardP) procCardP = (async () => { try { const { data, error } = await readAll(db.from("proc_rates").select("lender,rate")); return error ? [] : (data || []); } catch (_) { return []; } })();
-  return procCardP;
-}
+   shows. */
+/* The card comes from the Money page's own loader (reports-money.js), so there is one cache and an upload of a
+   new card resets it for this line too. */
+const procCard = () => (typeof loadProcRates === "function" ? loadProcRates() : Promise.resolve([]));
 function wireProcFeeHint() {
   const f = $("#case-form"), hint = $("#proc-fee-hint");
   if (!f || !hint || !ROW_ONE() || !isOwner() || typeof r44ExpectedFee !== "function") return;

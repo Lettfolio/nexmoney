@@ -23,4 +23,4 @@ Real mode only (`ROW_ONE()`). No database change.
 - C4 and C10: server-side (the routine that opens retention cases; the owner digest). They ship as a migration file and a function for Daniel to apply.
 - C3: waits for his tick.
 
-Tests: `tests/r148_the_engine.js` (29). `tests/r24.js` A1 now pins 23 board columns (`proc_fee` added). Eight tags → r148.
+Tests: `tests/r148_the_engine.js` (30). `tests/r24.js` A1 now pins 23 board columns (`proc_fee` added). Eight tags → r148.
