@@ -121,6 +121,10 @@ const URL = "http://localhost:8099/admin/mock.html";
   await p.evaluate(async () => { await window.__mockDb.from("proc_rates").update({ rate: 0.005 }).eq("lender", "Skipton"); procRatesCache = null; const f = document.querySelector("#case-form").elements; f.loan_amount.dispatchEvent(new Event("change", { bubbles: true })); }); await p.waitForTimeout(900);
   t = await p.evaluate(() => document.querySelector("#proc-fee-hint").textContent.replace(/\s+/g, " ").trim());
   ok("D3b · after a new rate card is uploaded the figure comes from the new card", /^Rate card: £1,000 Use £1,000$/.test(t), t);
+  // two reads overlap and the EARLIER one lands last: the line still shows the lender the form holds now
+  await p.evaluate(() => { const real = window.loadProcRates; let n = 0; window.loadProcRates = async (...a) => { const wait = n++ === 0 ? 700 : 30; const r = await real(...a); await new Promise((res) => setTimeout(res, wait)); return r; }; const f = document.querySelector("#case-form").elements; const go = (v) => { f.lender.value = v; f.lender.dispatchEvent(new Event("change", { bubbles: true })); }; go("Halifax"); go("Skipton"); window.__r148Restore = () => { window.loadProcRates = real; }; }); await p.waitForTimeout(1400);
+  t = await p.evaluate(() => { window.__r148Restore(); return document.querySelector("#proc-fee-hint").textContent.replace(/\s+/g, " ").trim(); });
+  ok("D3c · a slow read that lands after a newer one does not bring back the earlier lender's figure", /^Rate card: £1,000 Use £1,000$/.test(t), t);
   await p.evaluate(() => { const f = document.querySelector("#case-form").elements; f.lender.value = "A lender not on the card"; f.lender.dispatchEvent(new Event("change", { bubbles: true })); }); await p.waitForTimeout(700);
   ok("D4 · a lender the card does not know shows nothing", await p.evaluate(() => document.querySelector("#proc-fee-hint").classList.contains("hidden")));
   await p.evaluate(() => window.closeModal()); await p.waitForTimeout(600);

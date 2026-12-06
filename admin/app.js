@@ -18872,9 +18872,11 @@ function wireProcFeeHint() {
   const f = $("#case-form"), hint = $("#proc-fee-hint");
   if (!f || !hint || !ROW_ONE() || !isOwner() || typeof r44ExpectedFee !== "function") return;
   const paint = async () => {
-    const lender = String(f.elements.lender.value || "").trim(), loan = Number(f.elements.loan_amount.value || 0), box = f.elements.proc_fee;
-    const exp = lender && loan > 0 ? r44ExpectedFee(lender, loan, await procCard()) : null;
+    // The card is awaited BEFORE the form is read, so a slow read that lands late still paints today's lender and loan.
+    const cards = await procCard();
     if (!hint.isConnected) return;
+    const lender = String(f.elements.lender.value || "").trim(), loan = Number(f.elements.loan_amount.value || 0), box = f.elements.proc_fee;
+    const exp = lender && loan > 0 ? r44ExpectedFee(lender, loan, cards) : null;
     if (!exp) { hint.classList.add("hidden"); hint.innerHTML = ""; return; }
     const lo = Math.round(exp.expectedLo), hi = Math.round(exp.expectedHi), cur = Number(box.value || 0);
     const btn = (v) => (cur === v ? "" : ` <button type="button" class="btn btn-sm" data-proc-use="${v}">Use ${esc(fmtM(v))}</button>`);
