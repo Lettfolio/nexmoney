@@ -57,6 +57,13 @@ const URL = "http://localhost:8099/admin/mock.html";
   await p.evaluate(() => { window.__toasts.length = 0; document.querySelector("#stage-completed-ok").click(); }); await p.waitForTimeout(1500);
   c = await one(p, ids[2]);
   ok("A7 · left empty, the case completes without a rate end, as before", c.stage === "completed" && !c.rate_end_date, J([c.stage, c.rate_end_date]));
+  // a colleague records the rate end while the dialog is open: theirs stands
+  await complete(p, ids[3]);
+  await p.fill("#stage-completed-rateend", "2030-02-28");
+  await p.evaluate(async (id) => { await window.__mockDb.from("cases").update({ rate_end_date: "2028-09-30", rate_end_estimated: false }).eq("id", id); }, ids[3]);
+  await p.evaluate(() => { window.__toasts.length = 0; document.querySelector("#stage-completed-ok").click(); }); await p.waitForTimeout(1500);
+  c = await one(p, ids[3]);
+  ok("A7b · a rate end recorded by someone else meanwhile is kept, and the toast says yours was not saved", c.stage === "completed" && c.rate_end_date === "2028-09-30" && c.rate_end_estimated === false && await p.evaluate(() => window.__toasts.some((x) => /already been recorded on this case, so yours was not saved/.test(x))), J([c.rate_end_date, await p.evaluate(() => window.__toasts)]));
   const withRate = (await ready(p, 5, true))[4] || (await ready(p, 1, true))[0];
   await complete(p, withRate);
   t = await p.evaluate(() => ({ line: document.querySelector("#stage-completed-rate").textContent.trim(), box: !!document.querySelector("#stage-completed-rateend") }));

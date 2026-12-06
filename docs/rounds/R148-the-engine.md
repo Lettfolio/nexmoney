@@ -7,7 +7,7 @@ Real mode only (`ROW_ONE()`). No database change.
 **C5 — completing a case asks for a missing rate end.**
 - Moving a case to Completed already warned when it had no rate end date. The dialog now also offers "Rate ends on (optional)" with "2 years" and "5 years" chips that count from the completion date.
 - A chip's date is saved as an estimate (`rate_end_estimated`), a date typed by hand as stated. A date on or before the completion date is refused. Left empty, the case completes as before.
-- It only ever fills an empty rate end: a case that has one is told so and is not asked.
+- It only ever fills an empty rate end: a case that has one is told so and is not asked, and the write itself is conditional on the rate end still being empty, so a date a colleague recorded while the dialog was open is kept (added after review).
 - A completion that saved a rate end offers no stage Undo, for the same reason one that queued an email does not: Undo could not take the date back.
 
 **C9 — the rate card's figure beside the proc fee (owner).**
@@ -23,4 +23,4 @@ Real mode only (`ROW_ONE()`). No database change.
 - C4 and C10: server-side (the routine that opens retention cases; the owner digest). They ship as a migration file and a function for Daniel to apply.
 - C3: waits for his tick.
 
-Tests: `tests/r148_the_engine.js` (24). `tests/r24.js` A1 now pins 23 board columns (`proc_fee` added). Eight tags → r148.
+Tests: `tests/r148_the_engine.js` (25). `tests/r24.js` A1 now pins 23 board columns (`proc_fee` added). Eight tags → r148.

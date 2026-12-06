@@ -14677,8 +14677,6 @@ window.moveCaseToStage = async function (caseId, targetStage, opts = {}) {
   if (targetStage === "completed") {
     if (completedEntry && completedEntry.completedDate) patch.completed_at = new Date(completedEntry.completedDate + "T12:00:00").toISOString();
     else if (!cRow || !cRow.completed_at) patch.completed_at = new Date().toISOString();
-    // R148 · C5: only ever fills an EMPTY rate end (the box is offered only then).
-    if (completedEntry && completedEntry.rateEnd && cRow && !cRow.rate_end_date) { patch.rate_end_date = completedEntry.rateEnd; patch.rate_end_estimated = !!completedEntry.rateEndEstimated; }
   }
   else if (cRow && cRow.stage === "completed") patch.completed_at = null;
   if (lost && targetStage === "not_proceeding") { patch.lost_reason = lost.reason; patch.lost_detail = lost.note || null; }
@@ -14755,7 +14753,14 @@ window.moveCaseToStage = async function (caseId, targetStage, opts = {}) {
   let ceNote = "";
   const ceQueued = !!(completedEntry && (completedEntry.queueFee || completedEntry.queueReview));
   const ceTouched = ceQueued || !!(completedEntry && completedEntry.rateEnd);   // a rate end written here is outside what stage Undo can take back
-  if (completedEntry && completedEntry.rateEnd && patch.rate_end_date) ceNote += ` · rate end ${fmtD(patch.rate_end_date)} saved${patch.rate_end_estimated ? " as an estimate" : ""}`;
+  /* R148 · C5: the rate end is its own write, and only onto a case whose rate end is STILL empty. The dialog was
+     opened on a row read earlier; a colleague may have recorded the date since, and theirs stands. */
+  if (completedEntry && completedEntry.rateEnd) {
+    const { data: set, error: reErr } = await db.from("cases").update({ rate_end_date: completedEntry.rateEnd, rate_end_estimated: !!completedEntry.rateEndEstimated }).eq("id", caseId).is("rate_end_date", null).select("id");
+    if (reErr) ceNote += ` · the rate end could NOT be saved (${reErr.message})`;
+    else if (set && set.length) ceNote += ` · rate end ${fmtD(completedEntry.rateEnd)} saved${completedEntry.rateEndEstimated ? " as an estimate" : ""}`;
+    else ceNote += " · a rate end had already been recorded on this case, so yours was not saved";
+  }
   if (ceQueued && cRow && cRow.client_id) {
     const wanted = [];
     if (completedEntry.queueFee) wanted.push(["fee_request", "fee request"]);
