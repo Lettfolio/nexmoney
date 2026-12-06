@@ -189,6 +189,16 @@ function actDispatchSelf(ev) {
   if (el && el.nodeType === 1 && el.hasAttribute("data-act") && el.getAttribute("data-on") === ev.type) actRun(el, ev);
 }
 ["click", "change", "input", "submit", "keydown"].forEach((type) => document.addEventListener(type, actDispatch, false));
+/* R147 · D4: a click-act on something that is not a native control (a row's name, a table row) answers Enter and
+   Space when it has the cursor, as a button would. */
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" && ev.key !== " ") return;
+  const el = /** @type {any} */ (ev.target);
+  if (!el || el.nodeType !== 1 || !el.hasAttribute("data-act") || !el.hasAttribute("tabindex")) return;
+  if (/^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName) || (el.getAttribute("data-on") || "click") !== "click") return;
+  ev.preventDefault();
+  el.click();
+});
 ["error", "toggle"].forEach((type) => document.addEventListener(type, actDispatchSelf, true));
 /** The kit attributes for generated HTML: actAttr("openCase", id) → data-act="openCase" data-args="[&quot;…&quot;]".
  * @param {string} name @param {...any} args @returns {string} */
@@ -393,4 +403,4 @@ async function readAll(q, opts) {
 /* R81 · A3 — deploy handshake stamp. Every round that edits ANY of index.html / core.js /
    reports-money.js / app.js bumps the tag IN ALL FOUR PLACES (see nxCheckBuildTags in app.js). */
 // @ts-ignore -- R94 · B4: window.__nxTag_* is the build-tag handshake; Window has no typing for it.
-window.__nxTag_core = "r146";   // R89
+window.__nxTag_core = "r147";   // R89

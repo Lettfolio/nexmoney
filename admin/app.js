@@ -626,6 +626,9 @@ function kitVerbHtml(v, cls) {
    button and a one-item menu), and the harness seam keeps the older "every verb on the row" layout that the
    pre-R105 suites click through. */
 const ROW_ONE = () => window.__NEX_TODAY_SCOPE !== "all";
+/* R147 · D4: a row's name (a div that opens the record) takes a tab stop and reads as a button; Enter or Space
+   presses it (core.js). */
+const keyAct = (...a) => actAttr(...a) + (ROW_ONE() ? ' role="button" tabindex="0"' : "");
 const ROW_ONE_PREFER = ["briefDone", "briefCallDone", "wtDoneAlert", "quickApptOutcome", "markEmailHandled", "briefQueueEmail", "briefMarkQuoted", "fixContactOpen", "retryEmail", "retrySms"];
 const rowMoreOpenHtml = (cls, title) => `<details class="row-more row-one${cls ? " " + esc(cls) : ""}" data-stop><summary class="btn btn-sm" aria-label="More actions" title="${esc(title || "More actions")}">⋯</summary><span class="row-more-body">`;
 /* Takes a row's finished action HTML and re-seats it: badges, selects and other non-verbs stay where they are;
@@ -775,7 +778,7 @@ function rowItemHtml(o) {
   /* The name ALWAYS opens the client. `clientId` is the house way; a raw act/href is allowed
      only for a list whose rows are not clients (KIT.md rule 3). */
   let nameEl;
-  if (name.clientId) nameEl = `<div class="t" ${actAttr("openClient", name.clientId)}>${esc(text)}</div>`;
+  if (name.clientId) nameEl = `<div class="t" ${keyAct("openClient", name.clientId)}>${esc(text)}</div>`;
   else if (name.href) nameEl = `<a class="t" href="${esc(name.href)}">${esc(text)}</a>`;
   else nameEl = `<div class="t"${name.act ? " " + actAttr(...name.act) : ""}>${esc(text)}</div>`;
   const chips = (o.chips || []).filter((c) => c && c.label).slice(0, KIT_MAX_CHIPS).map((c) => {
@@ -4575,7 +4578,7 @@ function helpGlossaryHtml() {
     </div>`;
 }
 /* R101 — "g" then one of these goes to the page (pages every role can open). */
-const HOTKEY_PAGES = { t: "dashboard", p: "pipeline", d: "diary", c: "clients", r: "retention", v: "vault", s: "settings" };
+const HOTKEY_PAGES = { t: "dashboard", p: "pipeline", d: "diary", c: "clients", r: "retention", v: "vault", s: "settings", o: "operations" };   // R147 · D7: o, for those who have the page
 /* A record, an overlay (Help, confirm) or the palette is in front: page-level hotkeys and refreshes stand down. */
 function anyPanelOpen() {
   return !!document.querySelector("#modal-backdrop:not(.hidden), #overlay-backdrop:not(.hidden), #palette-backdrop:not(.hidden)");
@@ -9795,11 +9798,11 @@ function briefMoreHtml(row) {
     + `</details>`;
 }
 function briefTitleClickAttr(it) {
-  if (it.kind === "lead_new" && it.lead_id && ROW_ONE()) return actAttr("reviewLead", it.lead_id);   // R146: the row's name opens the enquiry in full
-  if (it.kind === "appt_today" && it.appt_id) return actAttr("openAppt", it.appt_id);
-  if (it.case_id) return actAttr("openCase", it.case_id);
-  if (it.client_id) return actAttr("openClient", it.client_id);
-  if (it.goto_segment) return actAttr("gotoPipelineSegment", it.goto_segment);
+  if (it.kind === "lead_new" && it.lead_id && ROW_ONE()) return keyAct("reviewLead", it.lead_id);   // R146: the row's name opens the enquiry in full
+  if (it.kind === "appt_today" && it.appt_id) return keyAct("openAppt", it.appt_id);
+  if (it.case_id) return keyAct("openCase", it.case_id);
+  if (it.client_id) return keyAct("openClient", it.client_id);
+  if (it.goto_segment) return keyAct("gotoPipelineSegment", it.goto_segment);
   return "";
 }
 /* R5-25 — the ⚠ prefix on a clashing appointment gets the diary's own explanation on hover. */
@@ -9952,6 +9955,13 @@ function applyDashCage(listId, total, unit) {
   if (total != null) DASH_CAGE_LAST[listId] = { total, unit };
   const last = DASH_CAGE_LAST[listId] || {};
   if (total == null) { total = last.total; unit = last.unit; }
+  /* R147 · D3: My Day uses the page's height. It was a 62vh box (five rows at 768px) with its own scroll bar and
+     a fold button; the "Show 20 more" row cap already bounds the list, so the page scrolls instead. */
+  if (listId === "briefing-list" && ROW_ONE()) {
+    const f0 = document.getElementById(listId + "-cage"); if (f0) f0.remove();
+    list.style.maxHeight = "none";
+    return;
+  }
   /* The radar lives inside a collapsible drawer, and a collapsed drawer sets display:none on every child but
      its <h3> — so there is nothing to measure and the footer is folded away with the list it belongs to. */
   if (list.offsetParent === null) return;
@@ -15821,6 +15831,7 @@ function pipeVisibleCols(all, rows, o) {
     return PIPE_DEFAULT_COLS.includes(k);
   });
 }
+let pipeSortFocus = "";
 function renderPipelineTable(filtered, stageEntry = {}, opts = {}) {
   const cardCtx = opts.cardCtx || { stageEntry };
   $("#board").classList.add("hidden");
@@ -15943,7 +15954,7 @@ function feeStatusCellHtml(c) {
       default: return "<td></td>";
     }
   };
-  const bodyRows = rows.map((c) => `<tr ${actAttr("openCase", c.id)}>
+  const bodyRows = rows.map((c) => `<tr ${keyAct("openCase", c.id)}>
         ${cbCell(c)}${cols.map(([k]) => pipeCellHtml(c, k)).join("")}
       </tr>`).join("");
   /* R65 · L9: BELOW 700px THE TABLE IS A CARD LIST. Sixteen columns inside a horizontal scroller on a 390px phone
@@ -16028,7 +16039,7 @@ function feeStatusCellHtml(c) {
           catch (err) { logClientError("caught", "pipeline card render failed: " + ((err && err.message) || err), { recordId: c && c.id, where: "renderPipelineTable" }); return ""; }
         }).join("")}</div>`
       : `<table class="imp-table has-bulk" id="pipe-table">
-      <tr><th class="bulk-col" aria-label="Select"></th>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === "client" ? "stick-col" : k === "updated_at" ? "pipe-col-updated" : ""}" aria-sort="${sk === k ? (sd > 0 ? "ascending" : "descending") : "none"}" title="${esc((sk === k ? `Sorted by ${l} — click to reverse it.` : `Click to sort by ${l}.`) + (k === "erc_end_date" ? " " + TIP_ERC : "") + (k === "days_in_stage" && legendTitle ? " " + legendTitle : ""))}">${l}${sortMark(k)}</th>`).join("")}</tr>
+      <tr><th class="bulk-col" aria-label="Select"></th>${cols.map(([k, l]) => `<th data-k="${k}"${ROW_ONE() ? ' tabindex="0"' : ""} class="${k === "client" ? "stick-col" : k === "updated_at" ? "pipe-col-updated" : ""}" aria-sort="${sk === k ? (sd > 0 ? "ascending" : "descending") : "none"}" title="${esc((sk === k ? `Sorted by ${l} — click to reverse it.` : `Click to sort by ${l}.`) + (k === "erc_end_date" ? " " + TIP_ERC : "") + (k === "days_in_stage" && legendTitle ? " " + legendTitle : ""))}">${l}${sortMark(k)}</th>`).join("")}</tr>
       ${bodyRows}
     </table>`}</div>
     <button type="button" class="board-scroll-arrow" aria-label="Scroll right" title="Scroll right">›</button>
@@ -16057,11 +16068,16 @@ function feeStatusCellHtml(c) {
     bulkMore.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { bulkMore.open = false; }));
     bulkMore.addEventListener("keydown", (e) => { if (e.key === "Escape") bulkMore.open = false; });
   }
-  document.querySelectorAll("#pipe-table th[data-k]").forEach((th) => (th.onclick = () => {
-    const k = th.dataset.k;
-    if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
-    loadPipeline();
-  }));
+  document.querySelectorAll("#pipe-table th[data-k]").forEach((th) => {
+    th.onclick = () => {
+      const k = th.dataset.k;
+      if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+      pipeSortFocus = document.activeElement === th ? k : "";   // R147 · D5: the heading keeps the cursor across the repaint
+      loadPipeline();
+    };
+    th.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); th.click(); } };
+  });
+  if (pipeSortFocus) { const th = document.querySelector(`#pipe-table th[data-k="${CSS.escape(pipeSortFocus)}"]`); pipeSortFocus = ""; if (th) th.focus(); }
   // BUILD 7c — bulk-select wiring (checkboxes, select-all, action bar). No full reload on toggle —
   // the bar updates imperatively so scroll position and sort survive.
   document.querySelectorAll("#pipe-table .bulk-cb").forEach((cb) => (cb.onchange = () => {
@@ -17509,7 +17525,8 @@ function upgradeSelectToCombobox(selectEl, opts) {
       const matches = all.filter((o) => !isSentinel(o))
         .filter((o) => { const t = labelOf(o).toLowerCase(); return terms.every((w) => t.includes(w)); });
       const shown = matches.slice(0, MAX);
-      items = pinned.concat(shown);
+      // R147 · D8: with something typed the names come first; "— none —" used to sit one Down-arrow from a lone match.
+      items = terms.length && shown.length ? shown.concat(pinned) : pinned.concat(shown);
       const cur = selectEl.value;
       list.innerHTML = items.map((o, i) =>
         `<div class="combo-opt${isSentinel(o) ? " combo-pin" : ""}${o.value === cur && o.value ? " combo-cur" : ""}" role="option" data-i="${i}" aria-selected="false">${esc(labelOf(o))}</div>`
@@ -17518,7 +17535,8 @@ function upgradeSelectToCombobox(selectEl, opts) {
         + (!matches.length && terms.length ? `<div class="combo-more">No match</div>` : "");
       /* With something typed the operator means the NAMES, not the pinned commands: land the
          highlight on the first real match so Enter picks who they were looking for. */
-      active = terms.length && shown.length ? pinned.length : (items.length ? 0 : -1);
+      active = items.length ? 0 : -1;
+      fresh = !!(terms.length && shown.length);   // the first Down after typing stays on the first match
       markActive();
       list.classList.remove("hidden");
       input.setAttribute("aria-expanded", "true");
@@ -17531,6 +17549,7 @@ function upgradeSelectToCombobox(selectEl, opts) {
         if (on && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
       });
     };
+    let fresh = false;
     let typedQ = "";   // R146 · P3: what was typed before a pick, so "+ New client…" can carry the name across
     const choose = (o) => {
       if (!o) return;
@@ -17560,6 +17579,8 @@ function upgradeSelectToCombobox(selectEl, opts) {
         e.preventDefault();
         if (!isOpen()) { paint(input.value); return; }
         if (!items.length) return;
+        if (fresh && e.key === "ArrowDown") { fresh = false; markActive(); return; }
+        fresh = false;
         active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
         markActive();
       } else if (e.key === "Enter") {
@@ -25434,7 +25455,12 @@ async function loadDataHealth() {
     <h3>Cases missing an application/offer date</h3>
     
     <p class="panel-sub">At application or offer with no <strong>submitted</strong> / <strong>offer issued</strong> date — Reports' funnel and velocity read these. Open each and set the date.</p>
-    ${noMilestoneDate.length ? noMilestoneDate.slice(0, DH_PANEL_CAP).map((c) => dhCaseRow(c, {
+    ${noMilestoneDate.length ? noMilestoneDate.slice(0, DH_PANEL_CAP).map((c) => dhCaseRow(c, ROW_ONE() ? {
+        // R147 · D1: the date is typed on the row, as an address or a rate-end date is.
+        verbs: [], attrs: { fixRow: c.case_id },
+        fact: `${dhStage(c.stage)} · missing: ${esc(c.missing)}`,
+        sub: dhFixCell(c, c.missing === "offer date" ? "offer_issued_date" : "submitted_at", "date", { label: c.missing === "offer date" ? "Offer issued date" : "Application submitted date", max: localDateStr(), saveTitle: "Save this date onto the case. Nothing else on the case is touched." }),
+      } : {
         fact: `${dhStage(c.stage)} · missing: ${esc(c.missing)}`,
       })).join("") + dhMoreNote(noMilestoneDate.length) : '<div class="empty">Every case past application or offer has its milestone date. 👍</div>'}
   </div>`;
@@ -25819,6 +25845,7 @@ async function dhInlineFixSave(btn) {
     // The two date columns. An invalid date never reaches the database; a completion date in the future is
     // refused outright, because a case cannot have completed on a day that has not happened.
     if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || isNaN(new Date(raw).getTime())) return toast("That is not a date the app can read — use the date box.");
+    if ((col === "submitted_at" || col === "offer_issued_date") && raw > localDateStr()) return toast("That date is in the future — an application or an offer is recorded on the day it happened.");
     if (col === "completed_at" && raw > localDateStr()) return toast("A completion date can't be in the future — this case would vanish from every month's figures until that day arrives.");
     said = fmtD(raw);
   }
@@ -25842,6 +25869,7 @@ async function dhInlineFixSave(btn) {
 const DH_FIX_LABEL = {
   rate_end_date: "rate-end date", completed_at: "completion date",
   property_address: "property address", loan_amount: "loan amount",
+  submitted_at: "application date", offer_issued_date: "offer date",
   // R77 · B4a — the two client columns the contact panels fix inline.
   email: "email", phone: "phone number",
 };
@@ -25852,6 +25880,7 @@ const DH_FIX_PANEL_TILE = {
   "dh-nocompleted-panel": "dh-tile-nocompleted",
   "dh-address-panel": "dh-tile-address",
   "dh-loan-panel": "dh-tile-loan",
+  "dh-milestone-panel": "dh-tile-milestone",
   /* R77 · B4a — the four contact panels joined the inline-fix family; each names the tile it
      feeds, same rule as above (one place, so a fix panel cannot forget its tile). */
   "dh-missing-panel": "dh-tile-email",
@@ -27230,6 +27259,35 @@ function recordLayout(modal) {
 }
 /* ---------- Modal helpers ---------- */
 let modalPrevFocus = null;
+/* R147 · D4: WHERE THE CURSOR GOES BACK TO. Closing a record focuses the control that opened it, but Today,
+   Pipeline and Operations repaint behind the record, so that element is gone and focus fell to the top of the
+   page. The opener is remembered by what it does (its id, or data-act + data-args); for two seconds after the
+   close, if focus has dropped to the body, the repainted twin takes it. Any focus the user makes ends the watch. */
+let modalPrevKey = null;
+function focusKeyOf(el) {
+  if (!el || el === document.body || !el.getAttribute) return null;
+  const host = el.closest ? el.closest("#modal, #overlay-modal") : null;
+  if (host) return null;
+  if (el.id) return { id: el.id };
+  const act = el.getAttribute("data-act");
+  return act ? { act, args: el.getAttribute("data-args") || "" } : null;
+}
+function focusTwin(key) {
+  if (!key) return null;
+  if (key.id) return document.getElementById(key.id);
+  return [...document.querySelectorAll(`[data-act="${CSS.escape(key.act)}"]`)].find((x) => (x.getAttribute("data-args") || "") === key.args && x.checkVisibility && x.checkVisibility()) || null;
+}
+let refocusT = null;
+function refocusAfterRepaint(key) {
+  clearInterval(refocusT);
+  if (!key || !ROW_ONE()) return;
+  let n = 0;
+  refocusT = setInterval(() => {
+    const a = document.activeElement;
+    if (++n > 14 || anyPanelOpen() || (a && a !== document.body && document.contains(a) && a !== focusTwin(key))) return clearInterval(refocusT);
+    if (!a || a === document.body || !document.contains(a)) { const t = focusTwin(key); if (t && typeof t.focus === "function") t.focus({ preventScroll: true }); }
+  }, 150);
+}
 function modalFocusable() {
   return [...$("#modal").querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
     .filter((el) => el.offsetParent !== null);
@@ -27239,6 +27297,7 @@ function openModal() {
   // test calling openCase/openClient directly) ends a still-open first-run tour quietly.
   if (tourState) tourEnd(false);
   modalPrevFocus = document.activeElement;
+  modalPrevKey = focusKeyOf(modalPrevFocus);
   /* Inject a persistent close (×) affordance (M3). Modal content is set via innerHTML on each open, so this
      is re-added every time; it sticks to the modal's top-right (see .modal-close). */
   const modal = $("#modal");
@@ -27279,7 +27338,8 @@ window.closeModal = function () {
   modalDiscardOk = false;
   if (behindStale) reloadBehind();   // R144 · S3
   if (modalPrevFocus && typeof modalPrevFocus.focus === "function") modalPrevFocus.focus();
-  modalPrevFocus = null;
+  refocusAfterRepaint(modalPrevKey);   // R147 · D4
+  modalPrevFocus = null; modalPrevKey = null;
   currentModal = null; // BUILD 7a — this modal no longer owns a history entry
   modalSnapshot = "";
   if (ownedEntry) {
@@ -27812,7 +27872,13 @@ const PALETTE_VERBS = [
     if (!backdrop.classList.contains("hidden") || anyPanelOpen()) return;
     if (e.key === "/") { e.preventDefault(); openPalette(); return; }
     if (goArmedAt && Date.now() - goArmedAt < 1500 && HOTKEY_PAGES[key]) {
-      goArmedAt = 0; e.preventDefault(); nav(HOTKEY_PAGES[key]); return;
+      goArmedAt = 0; e.preventDefault();
+      const pg = HOTKEY_PAGES[key], tabBtn = document.querySelector(`#topnav button[data-page="${pg}"]`);
+      if (tabBtn && tabBtn.classList.contains("hidden")) return;   // a page this role does not have
+      nav(pg);
+      // R147 · D7: after a jump the page's heading takes the cursor, so Tab starts in the page and not at the top.
+      if (ROW_ONE()) setTimeout(() => { const h = document.querySelector(`#page-${CSS.escape(pg)} h2, #page-${CSS.escape(pg)} h3`); if (h && !anyPanelOpen()) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, 60);
+      return;
     }
     goArmedAt = 0;
     if (key === "g") { goArmedAt = Date.now(); return; }
@@ -27870,6 +27936,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r146";   // R89
+window.__nxTag_app = "r147";   // R89
 
 init();
