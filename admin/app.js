@@ -11617,7 +11617,7 @@ window.boardShowMore = function (stage) {
    open all day). The constant STAYS as the board's column CONTRACT — r24 §D asserts every column here is in the
    book's select — so a column the cards need can never quietly fall out of the book. … */
 // eslint-disable-next-line no-unused-vars -- R94 · B3: column contract pinned by tests/r24.js and r65_pipeline.js via page.evaluate.
-const BOARD_CASE_COLS ="id,client_id,stage,case_kind,lender,product_name,loan_amount,rate_percent,rate_end_date,rate_end_estimated,erc_end_date,broker_fee,fee_status,protection_status,submitted_at,completed_at,created_at,updated_at,expected_completion_date,retention_source_case_id,lead_source,introducer_id,assigned_to";
+const BOARD_CASE_COLS ="id,client_id,stage,case_kind,lender,product_name,loan_amount,rate_percent,rate_end_date,rate_end_estimated,erc_end_date,broker_fee,proc_fee,fee_status,protection_status,submitted_at,completed_at,created_at,updated_at,expected_completion_date,retention_source_case_id,lead_source,introducer_id,assigned_to";
 /* R31-B · SAVED FILTER VIEWS (Clients + Pipeline) Per-BROWSER only. Every saved view lives in localStorage
    under one key, shaped { clients: [ {name, filters} ], pipeline: [ {name, filters} ] }. */
 const NX_VIEWS_KEY = "nx_views_v1";
@@ -12552,7 +12552,7 @@ async function loadPipeline() {
     return `
     <div class="col" data-stage="${k}">
       
-      <h3 class="col-h"${k === "decision_in_principle" ? ` title="${TIP_DIP}"` : ""}>${label} <span>${byStage[k].length}</span>${ROW_ONE() ? `<button type="button" class="col-fold" ${actAttr("boardFoldCol", k)}>‹</button>` : ""}</h3>
+      <h3 class="col-h"${k === "decision_in_principle" ? ` title="${TIP_DIP}"` : ""}>${label}${boardColFeeHtml(byStage[k])} <span>${byStage[k].length}</span>${ROW_ONE() ? `<button type="button" class="col-fold" ${actAttr("boardFoldCol", k)}>‹</button>` : ""}</h3>
       ${byStage[k].length === 0 ? '<div class="col-empty">No cases here</div>' : ""}
       ${colCards.map((c) => {
         try { return boardCardHtml(c, cardCtx); }
@@ -14496,7 +14496,16 @@ async function promptCompletedEntry(cRow, caseName) {
      writes the completion date" explainer is the field's title; the pinned phrases (rate line… */
   const rateLine = cRow.rate_end_date
     ? `<p class="panel-sub u-mt-10" id="stage-completed-rate">Rate end date on this case: <strong>${esc(fmtD(cRow.rate_end_date))}</strong>${cRow.rate_end_estimated ? " (estimate)" : ""} — retention picks it up from there.</p>`
-    : `<p class="dq-notice bad u-mt-10" id="stage-completed-rate">⚠ No rate end date — retention won't chase this case; add it on the case.</p>`;
+    : ROW_ONE()
+      /* R148 · C5: completion is where the retention loop starts, so a missing rate end is asked for here, not
+         only warned about. Optional. A chip counts from the completion date and is saved as an estimate; a date
+         typed by hand is saved as stated. */
+      ? `<p class="dq-notice bad u-mt-10" id="stage-completed-rate">⚠ No rate end date — retention won't chase this case unless one is added.</p>
+    <label class="u-mt-6" title="When the rate on this mortgage ends. Leave it empty if you do not know yet.">Rate ends on (optional)
+      <input type="date" id="stage-completed-rateend">
+    </label>
+    <div class="due-chips" id="stage-completed-rate-chips"><span class="due-chips-lbl">From completion:</span><button type="button" class="btn btn-sm" data-years="2">2 years</button><button type="button" class="btn btn-sm" data-years="5">5 years</button></div>`
+      : `<p class="dq-notice bad u-mt-10" id="stage-completed-rate">⚠ No rate end date — retention won't chase this case; add it on the case.</p>`;
   const holdNote = emailHoldOn()
     ? "Sending is currently ON HOLD (Settings › Email sending) — anything ticked is queued and waits; nothing goes out now."
     : "Anything ticked is queued for the next send run — nothing is sent this instant.";
@@ -14517,15 +14526,30 @@ async function promptCompletedEntry(cRow, caseName) {
       </div>
     </div>`, (finish, boxEl) => {
     boxEl.querySelector("#stage-completed-cancel").onclick = () => finish(null);
+    const reEl = boxEl.querySelector("#stage-completed-rateend");
+    let reChip = "";   // the date a chip wrote; if the box still holds it at OK, the date is an estimate
+    let reYears = 0;
+    const chipDate = () => {
+      const base = String((boxEl.querySelector("#stage-completed-date") || {}).value || "").trim() || localDateStr();
+      const [y, m, dd] = base.split("-").map(Number), t = new Date(y + reYears, m - 1, dd, 12);
+      return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    };
+    boxEl.querySelectorAll("#stage-completed-rate-chips [data-years]").forEach((b) => (b.onclick = () => { reYears = Number(b.dataset.years); reChip = chipDate(); reEl.value = reChip; }));
+    // A chip means "N years from completion": if the completion date is changed afterwards, the chip's date follows it (a hand-typed date does not).
+    const cdEl = boxEl.querySelector("#stage-completed-date");
+    if (cdEl && reEl) cdEl.addEventListener("input", () => { if (reYears && reEl.value === reChip) { reChip = chipDate(); reEl.value = reChip; } });
     boxEl.querySelector("#stage-completed-ok").onclick = () => {
       const dEl = boxEl.querySelector("#stage-completed-date");
       const d = dEl ? String(dEl.value || "").trim() : "";
+      const re = reEl ? String(reEl.value || "").trim() : "";
+      if (re && re <= (d || localDateStr())) { toast("The rate end date must be after the completion date."); reEl.focus(); return; }
       const feeEl = boxEl.querySelector("#stage-completed-fee");
       const revEl = boxEl.querySelector("#stage-completed-review");
       finish({
         completedDate: d || localDateStr(),   // a cleared box is not "no completion date" — today
         queueFee: !!(feeEl && !feeEl.disabled && feeEl.checked),
         queueReview: !!(revEl && !revEl.disabled && revEl.checked),
+        rateEnd: re || "", rateEndEstimated: !!re && re === reChip,
       });
     };
   });
@@ -14731,8 +14755,17 @@ window.moveCaseToStage = async function (caseId, targetStage, opts = {}) {
      heldWord()). A gate the overlay's pre-checks could not see (a race, a colleague's simultaneous request)
      surfaces on the same receipt as a could-NOT line, never silently. */
   let ceNote = "";
-  const ceTouched = !!(completedEntry && (completedEntry.queueFee || completedEntry.queueReview));
-  if (ceTouched && cRow && cRow.client_id) {
+  const ceQueued = !!(completedEntry && (completedEntry.queueFee || completedEntry.queueReview));
+  const ceTouched = ceQueued || !!(completedEntry && completedEntry.rateEnd);   // a rate end written here is outside what stage Undo can take back
+  /* R148 · C5: the rate end is its own write, and only onto a case whose rate end is STILL empty. The dialog was
+     opened on a row read earlier; a colleague may have recorded the date since, and theirs stands. */
+  if (completedEntry && completedEntry.rateEnd) {
+    const { data: set, error: reErr } = await db.from("cases").update({ rate_end_date: completedEntry.rateEnd, rate_end_estimated: !!completedEntry.rateEndEstimated }).eq("id", caseId).is("rate_end_date", null).select("id");
+    if (reErr) ceNote += ` · the rate end could NOT be saved (${reErr.message})`;
+    else if (set && set.length) ceNote += ` · rate end ${fmtD(completedEntry.rateEnd)} saved${completedEntry.rateEndEstimated ? " as an estimate" : ""}`;
+    else ceNote += " · a rate end had already been recorded on this case, so yours was not saved";
+  }
+  if (ceQueued && cRow && cRow.client_id) {
     const wanted = [];
     if (completedEntry.queueFee) wanted.push(["fee_request", "fee request"]);
     if (completedEntry.queueReview) wanted.push(["review_request", "review request"]);
@@ -15830,6 +15863,14 @@ function pipeVisibleCols(all, rows, o) {
     if (opts.completedMode) return true;                  // the completed table is already nine
     return PIPE_DEFAULT_COLS.includes(k);
   });
+}
+/* R148 · C12: the money in a column, beside its count: broker fee + proc fee recorded on the cases in it (the
+   forecast's own sum). Owner only, and only when there is some. */
+function boardColFeeHtml(list) {
+  if (!ROW_ONE() || !isOwner()) return "";
+  const withFee = list.filter((c) => Number(c.broker_fee || 0) + Number(c.proc_fee || 0) > 0);
+  const total = withFee.reduce((t, c) => t + Number(c.broker_fee || 0) + Number(c.proc_fee || 0), 0);
+  return total > 0 ? ` <em class="col-fee" title="Broker and proc fees recorded on ${withFee.length} of the ${list.length} case${list.length === 1 ? "" : "s"} in this column">${esc(fmtM(total))}</em>` : "";
 }
 let pipeSortFocus = "";
 function renderPipelineTable(filtered, stageEntry = {}, opts = {}) {
@@ -18453,7 +18494,7 @@ function renderCaseRestFields(k) {
       </label>
       
       <h4 class="cs-sub-h full">Fees</h4>
-      <label>Proc fee (£)<input name="proc_fee" type="number" step="any" value="${c.proc_fee ?? ""}"></label>
+      <label>Proc fee (£)<input name="proc_fee" type="number" step="any" value="${c.proc_fee ?? ""}">${ROW_ONE() && isOwner() ? '<span class="s cs-muted hidden" id="proc-fee-hint"></span>' : ""}</label>
       <label>Sols fee (£)<input name="sols_fee" type="number" step="any" value="${c.sols_fee ?? ""}"></label>
       <label>Broker fee (£)<input name="broker_fee" type="number" step="any" value="${c.broker_fee ?? ""}"></label>
       <label>Fee status<select name="fee_status">${["not_requested", "requested", "paid", "waived"].map((f) => `<option value="${f}" ${f === c.fee_status ? "selected" : ""}>${f.replace("_", " ")}</option>`).join("")}</select></label>
@@ -18819,8 +18860,41 @@ function caseSyncReferrerOptions(clientSel) {
   if (sel.__combo) sel.__combo.sync();
 }
 /* R90 · B — the form's live behaviour: type-reactive fields, ICR chip, pickers. */
+/* R148 · C9: THE RATE CARD'S FIGURE, BESIDE THE BOX IT BELONGS IN. Once a case has a lender and a loan, the proc
+   fee the stored rate card expects is shown under "Proc fee" with a button that fills the box. Nothing is filled
+   without that press: a lender with several rates gives a range, and a silently wrong fee is worse than an empty
+   one. The card (proc_rates) is readable by the owner only, so for everybody else the read is empty and nothing
+   shows. */
+/* The card comes from the Money page's own loader (reports-money.js), so there is one cache and an upload of a
+   new card resets it for this line too. */
+const procCard = () => (typeof loadProcRates === "function" ? loadProcRates() : Promise.resolve([]));
+function wireProcFeeHint() {
+  const f = $("#case-form"), hint = $("#proc-fee-hint");
+  if (!f || !hint || !ROW_ONE() || !isOwner() || typeof r44ExpectedFee !== "function") return;
+  const paint = async () => {
+    // The card is awaited BEFORE the form is read, so a slow read that lands late still paints today's lender and loan.
+    const cards = await procCard();
+    if (!hint.isConnected) return;
+    const lender = String(f.elements.lender.value || "").trim(), loan = Number(f.elements.loan_amount.value || 0), box = f.elements.proc_fee;
+    const exp = lender && loan > 0 ? r44ExpectedFee(lender, loan, cards) : null;
+    if (!exp) { hint.classList.add("hidden"); hint.innerHTML = ""; return; }
+    const lo = Math.round(exp.expectedLo), hi = Math.round(exp.expectedHi), cur = Number(box.value || 0);
+    const btn = (v) => (cur === v ? "" : ` <button type="button" class="btn btn-sm" data-proc-use="${v}">Use ${esc(fmtM(v))}</button>`);
+    hint.innerHTML = `Rate card: ${esc(lo === hi ? fmtM(lo) : fmtM(lo) + " – " + fmtM(hi))}${btn(lo)}${lo === hi ? "" : btn(hi)}`;
+    hint.classList.remove("hidden");
+    hint.querySelectorAll("[data-proc-use]").forEach((b) => (b.onclick = (e) => {
+      e.preventDefault();
+      box.value = b.dataset.procUse;
+      box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true }));   // the autosave and the dirty guard see a typed value
+      paint();
+    }));
+  };
+  ["lender", "loan_amount", "proc_fee"].forEach((n) => { const el = f.elements[n]; if (el) el.addEventListener("change", paint); });
+  paint();
+}
 function wireCaseFormLive(k) {
   const { id, siblingCases } = k;
+  wireProcFeeHint();
 
   const kindSel = $("#case-form").elements.case_kind;
   /* R15 · §5: the type-reactive fields follow the kind select live: GI shows for GI_KINDS; a product transfer
@@ -27557,12 +27631,19 @@ const PALETTE_VERBS = [
     const idx = flat.length; flat.push({ type: "client", id: cl.id });
     return rowHtml(idx, "👤", name, sub, "", quickHtml("client", cl));
   }
-  function caseRowHtml(cs) {
+  function caseRowHtml(cs, q) {
     const cl = cs.clients || {};
     const name = [cl.first_name, cl.last_name].filter(Boolean).join(" ") || "Case";
     const bits = [STAGE_LABEL[cs.stage] || cs.stage];
     if (cs.lender) bits.push(cs.lender);
     else if (KIND_LABEL[cs.case_kind]) bits.push(KIND_LABEL[cs.case_kind]);
+    // R148 · C13: when the hit was on a reference or the solicitor, the row says which, or the match looks random.
+    const ql = String(q || "").trim().toLowerCase(), qn = ql.replace(/\s+/g, "");
+    const tight = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const hit = (v) => { const t = String(v || "").toLowerCase(); return !!t && ql.length >= 2 && (t.includes(ql) || t.replace(/\s+/g, "").includes(qn) || (tight(ql).length >= 6 && tight(t).includes(tight(ql)))); };
+    if (hit(cs.lender_reference)) bits.push("Ref " + cs.lender_reference);
+    if (hit(cs.mortgage_account_number)) bits.push("Account " + cs.mortgage_account_number);
+    if (hit(cs.solicitor_firm)) bits.push(cs.solicitor_firm);
     const idx = flat.length; flat.push({ type: "case", id: cs.id });
     // R6 — the result reads as a place, not just a person: six rows for a portfolio client
     // used to be six identical "Gareth Pollard" lines.
@@ -27681,7 +27762,7 @@ const PALETTE_VERBS = [
     }
     if (cases.length) {
       html += '<div class="palette-group-label">Cases</div>';
-      cases.forEach((cs) => { const r = caseRowHtml(cs); caseIdxById[cs.id] = r.idx; html += r.html; });
+      cases.forEach((cs) => { const r = caseRowHtml(cs, q); caseIdxById[cs.id] = r.idx; html += r.html; });
     }
     if (leads && leads.length) {
       html += '<div class="palette-group-label">Leads</div>';
@@ -27821,12 +27902,21 @@ const PALETTE_VERBS = [
          "Seafield Gdns" and "Marlborough Ct" all returned no matches while "Ashley Road" returned the case whose
          chip had just printed "Rd". … */
       propSearchVariants(q).forEach((v) => orCase.push(`property_address.ilike.%${v}%`));
+      /* R148 · C13: the three things read off a lender's letter or a solicitor's email. References are stored
+         as typed, so the query is tried with and without its spaces. */
+      [q].concat(qNoSpace && qNoSpace !== q ? [qNoSpace] : []).forEach((v) => orCase.push(`lender_reference.ilike.%${v}%`, `mortgage_account_number.ilike.%${v}%`));
+      /* …and one typed WITHOUT spaces finds one stored with them ("7001234588" → "7001 2345 88"): the characters in
+         order with anything between, the way a phone number is matched above. Six characters or more, letters and
+         digits only, so a short query cannot match half the book. */
+      const refTight = (qNoSpace || q).replace(/[^a-z0-9]/gi, "");
+      if (refTight.length >= 6 && refTight.length <= 24) { const pat = refTight.split("").join("%"); orCase.push(`lender_reference.ilike.%${pat}%`, `mortgage_account_number.ilike.%${pat}%`); }
+      orCase.push(`solicitor_firm.ilike.%${q}%`);
       if (stageMatches.length) orCase.push(`stage.in.(${stageMatches.join(",")})`);
       if (kindMatches.length) orCase.push(`case_kind.in.(${kindMatches.join(",")})`);
       const cids = clients.map((c) => c.id).filter(Boolean);
       if (cids.length) orCase.push(`client_id.in.(${cids.join(",")})`);
       const { data: cs } = await db.from("cases")
-        .select("id,stage,case_kind,lender,client_id,property_address,clients!client_id(first_name,last_name)")
+        .select("id,stage,case_kind,lender,client_id,property_address,lender_reference,mortgage_account_number,solicitor_firm,clients!client_id(first_name,last_name)")
         .or(orCase.join(",")).order("updated_at", { ascending: false }).limit(8);
       if (mySeq !== seq) return;
       cases = cs || [];
@@ -27936,6 +28026,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r147";   // R89
+window.__nxTag_app = "r148";   // R89
 
 init();
