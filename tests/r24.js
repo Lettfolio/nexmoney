@@ -286,9 +286,9 @@ async function readTableRow(page, fullName) {
     {
       console.log("\n— A · BOARD_CASE_COLS constant + feature-detect functions exist (p4)");
       const errBefore = (pageA.__err || []).length;
-      const EXPECTED_BASE = "id,client_id,stage,case_kind,lender,product_name,loan_amount,rate_percent,rate_end_date,rate_end_estimated,erc_end_date,broker_fee,fee_status,protection_status,submitted_at,completed_at,created_at,updated_at,expected_completion_date,retention_source_case_id,lead_source,introducer_id,assigned_to";
+      const EXPECTED_BASE = "id,client_id,stage,case_kind,lender,product_name,loan_amount,rate_percent,rate_end_date,rate_end_estimated,erc_end_date,broker_fee,proc_fee,fee_status,protection_status,submitted_at,completed_at,created_at,updated_at,expected_completion_date,retention_source_case_id,lead_source,introducer_id,assigned_to";
       const base = await pageA.evaluate(() => BOARD_CASE_COLS);
-      eq("A1 · BOARD_CASE_COLS is exactly the documented 22-column list", base, EXPECTED_BASE);
+      eq("A1 · BOARD_CASE_COLS is exactly the documented column list (23 since R148 added proc_fee for the column fee totals)", base, EXPECTED_BASE);
       /* R90 · A: was "each feature-detect probe is a function"; now the probes are RETIRED (every
          column they asked about is live in production) and the board's columns ride the book
          unconditionally. Each name is either gone, or is the openCase compatibility stub (R90 · A,
