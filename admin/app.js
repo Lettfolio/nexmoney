@@ -14528,12 +14528,16 @@ async function promptCompletedEntry(cRow, caseName) {
     boxEl.querySelector("#stage-completed-cancel").onclick = () => finish(null);
     const reEl = boxEl.querySelector("#stage-completed-rateend");
     let reChip = "";   // the date a chip wrote; if the box still holds it at OK, the date is an estimate
-    boxEl.querySelectorAll("#stage-completed-rate-chips [data-years]").forEach((b) => (b.onclick = () => {
+    let reYears = 0;
+    const chipDate = () => {
       const base = String((boxEl.querySelector("#stage-completed-date") || {}).value || "").trim() || localDateStr();
-      const [y, m, dd] = base.split("-").map(Number), t = new Date(y + Number(b.dataset.years), m - 1, dd, 12);
-      reChip = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
-      reEl.value = reChip;
-    }));
+      const [y, m, dd] = base.split("-").map(Number), t = new Date(y + reYears, m - 1, dd, 12);
+      return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    };
+    boxEl.querySelectorAll("#stage-completed-rate-chips [data-years]").forEach((b) => (b.onclick = () => { reYears = Number(b.dataset.years); reChip = chipDate(); reEl.value = reChip; }));
+    // A chip means "N years from completion": if the completion date is changed afterwards, the chip's date follows it (a hand-typed date does not).
+    const cdEl = boxEl.querySelector("#stage-completed-date");
+    if (cdEl && reEl) cdEl.addEventListener("input", () => { if (reYears && reEl.value === reChip) { reChip = chipDate(); reEl.value = reChip; } });
     boxEl.querySelector("#stage-completed-ok").onclick = () => {
       const dEl = boxEl.querySelector("#stage-completed-date");
       const d = dEl ? String(dEl.value || "").trim() : "";

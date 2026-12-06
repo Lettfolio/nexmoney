@@ -38,6 +38,12 @@ const URL = "http://localhost:8099/admin/mock.html";
   await p.evaluate(() => document.querySelector('#stage-completed-rate-chips [data-years="2"]').click());
   const y2 = await p.evaluate(() => document.querySelector("#stage-completed-rateend").value);
   ok("A2 · \"2 years\" counts from the completion date", y2 === (Number(t.done.slice(0, 4)) + 2) + t.done.slice(4), J([t.done, y2]));
+  // the completion date is changed after the chip: the chip's date follows it; then it is put back
+  await p.fill("#stage-completed-date", "2026-11-02"); await p.waitForTimeout(150);
+  ok("A2b · changing the completion date afterwards moves the chip's date with it", await p.evaluate(() => document.querySelector("#stage-completed-rateend").value) === "2028-11-02");
+  await p.fill("#stage-completed-rateend", "2029-01-15"); await p.fill("#stage-completed-date", "2026-11-03"); await p.waitForTimeout(150);
+  ok("A2c · a date typed by hand is left alone when the completion date changes", await p.evaluate(() => document.querySelector("#stage-completed-rateend").value) === "2029-01-15");
+  await p.fill("#stage-completed-date", t.done); await p.evaluate(() => document.querySelector('#stage-completed-rate-chips [data-years="2"]').click());
   await p.evaluate(() => { window.__toasts.length = 0; document.querySelector("#stage-completed-ok").click(); }); await p.waitForTimeout(1500);
   let c = await one(p, ids[0]);
   t = await p.evaluate(() => ({ toasts: window.__toasts.slice(), undo: (document.querySelector("#toast-action") || {}).textContent || "" }));
