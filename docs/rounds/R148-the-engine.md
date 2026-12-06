@@ -16,11 +16,11 @@ Real mode only (`ROW_ONE()`). No database change.
 
 **C12 — fee totals on the board (owner).** Each column heading shows the broker and proc fees recorded on its cases, beside the count; the tooltip says how many of the cases carry a fee. Nothing is shown for a column with no fees, or to anyone but the owner. The board's read now includes `proc_fee`.
 
-**C13 (search half) — search finds what is on the lender's letter.** The search box also looks at the lender reference, the mortgage account number and the solicitor firm. A reference typed with spaces finds one stored without. When the hit was on one of these, the result row says which ("Ref LN445870").
+**C13 (search half) — search finds what is on the lender's letter.** The search box also looks at the lender reference, the mortgage account number and the solicitor firm. A reference typed with spaces finds one stored without, and one typed without spaces (six characters or more) finds one stored with them. When the hit was on one of these, the result row says which ("Ref LN445870").
 
 **Not in this round**
 - C13's saved wordings for "Write to client": the wording goes to clients of a regulated firm, so it is Daniel's (and Stonebridge's) to supply.
 - C4 and C10: server-side (the routine that opens retention cases; the owner digest). They ship as a migration file and a function for Daniel to apply.
 - C3: waits for his tick.
 
-Tests: `tests/r148_the_engine.js` (27). `tests/r24.js` A1 now pins 23 board columns (`proc_fee` added). Eight tags → r148.
+Tests: `tests/r148_the_engine.js` (29). `tests/r24.js` A1 now pins 23 board columns (`proc_fee` added). Eight tags → r148.

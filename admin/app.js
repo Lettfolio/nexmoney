@@ -27639,7 +27639,8 @@ const PALETTE_VERBS = [
     else if (KIND_LABEL[cs.case_kind]) bits.push(KIND_LABEL[cs.case_kind]);
     // R148 · C13: when the hit was on a reference or the solicitor, the row says which, or the match looks random.
     const ql = String(q || "").trim().toLowerCase(), qn = ql.replace(/\s+/g, "");
-    const hit = (v) => { const t = String(v || "").toLowerCase(); return !!t && ql.length >= 2 && (t.includes(ql) || t.replace(/\s+/g, "").includes(qn)); };
+    const tight = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const hit = (v) => { const t = String(v || "").toLowerCase(); return !!t && ql.length >= 2 && (t.includes(ql) || t.replace(/\s+/g, "").includes(qn) || (tight(ql).length >= 6 && tight(t).includes(tight(ql)))); };
     if (hit(cs.lender_reference)) bits.push("Ref " + cs.lender_reference);
     if (hit(cs.mortgage_account_number)) bits.push("Account " + cs.mortgage_account_number);
     if (hit(cs.solicitor_firm)) bits.push(cs.solicitor_firm);
@@ -27904,6 +27905,11 @@ const PALETTE_VERBS = [
       /* R148 · C13: the three things read off a lender's letter or a solicitor's email. References are stored
          as typed, so the query is tried with and without its spaces. */
       [q].concat(qNoSpace && qNoSpace !== q ? [qNoSpace] : []).forEach((v) => orCase.push(`lender_reference.ilike.%${v}%`, `mortgage_account_number.ilike.%${v}%`));
+      /* …and one typed WITHOUT spaces finds one stored with them ("7001234588" → "7001 2345 88"): the characters in
+         order with anything between, the way a phone number is matched above. Six characters or more, letters and
+         digits only, so a short query cannot match half the book. */
+      const refTight = (qNoSpace || q).replace(/[^a-z0-9]/gi, "");
+      if (refTight.length >= 6 && refTight.length <= 24) { const pat = refTight.split("").join("%"); orCase.push(`lender_reference.ilike.%${pat}%`, `mortgage_account_number.ilike.%${pat}%`); }
       orCase.push(`solicitor_firm.ilike.%${q}%`);
       if (stageMatches.length) orCase.push(`stage.in.(${stageMatches.join(",")})`);
       if (kindMatches.length) orCase.push(`case_kind.in.(${kindMatches.join(",")})`);
