@@ -11,8 +11,6 @@
 <link rel="icon" href="../favicon.svg">
 <link rel="manifest" href="/admin/manifest.webmanifest">
 <meta name="theme-color" content="#0b1f35">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- R82 · A9 — THE FREE 290ms. This stylesheet was RENDER-BLOCKING: nothing painted until Google
      Fonts answered, measured A/B at 596ms vs 306ms to first paint, on every one of the 505+ page
      loads the battery drives and on every real sign-in. media="print" makes the browser fetch it
@@ -24,8 +22,7 @@
      while it is fetched. The preconnects above stay — they make the non-blocking fetch faster.
      <noscript> keeps the old blocking behaviour for a browser with JS off, which cannot run the
      swap and would otherwise never get the face at all. -->
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" data-swap="1">
-<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/inter-latin.woff2" crossorigin>
 <link rel="stylesheet" href="/admin/admin.css">
 <!-- R31-A · a11y — skip link styling. Lives here (not admin.css) so the whole
      main-nav accessibility pass ships in index.html + app.js only. Off-screen
@@ -151,7 +148,7 @@
            between the heading and the KPI row: R11-1 established that the five headline figures
            come first and tests/r11_ux.js locks that order (#today-heading → #kpi-row →
            #briefing-panel). These are system-health banners — "the 8am automation has not
-           confirmed a run", "there is no firm backup" — and a banner above the title is where a
+           confirmed a run" (R149: the backup reminder moved to Settings › Data) — and a banner above the title is where a
            reader expects one. Empty (and display:none) whenever there is nothing to say. -->
       <div id="dash-notices"></div>
       <!-- R72 · A4 (panel M7) — "SINCE YOU WERE LAST HERE". One dismissible line for RETURNING
@@ -170,26 +167,7 @@
            Intl's resolved locale is not en-GB. Sits with the notices, above the pinned
            #today-heading → #kpi-row → #briefing-panel adjacency (r11_ux). -->
       <div id="locale-note-host"></div>
-      <!-- R68 · M16 — ADMIN OPS STRIP. The half-dozen numbers that say whether the machinery
-           behind the book is keeping up — queued mail, leads nobody has picked up, cases nobody
-           owns, documents that have run out of chases, sends that failed. Each already exists on
-           some other page; none of them was ever in one place, so "is anything stuck this
-           morning" took five page loads to answer.
-           It sits HERE, above the heading with the health banners, and not between the heading
-           and the KPI row, because R11-1 put the five headline figures immediately after the
-           title and tests/r11_ux.js locks that adjacency: #today-heading → #kpi-row →
-           #briefing-panel. This is system health, which is exactly what lives above the title.
-           Admin and Owner only (renderOpsStrip); an adviser never sees it. -->
-      <div id="ops-strip" class="ops-strip hidden"></div>
       <h2 id="today-heading">Today</h2>
-      <!-- R11-1 — THE NUMBERS COME FIRST. This row used to sit BELOW the Watchtower panel, which
-           on a real book put the five headline figures roughly 1,500px down the page: on a phone
-           nobody ever reached them, and on a laptop the first thing the screen said was "here are
-           23 problems" rather than "here is where the firm is". A dashboard's summary belongs
-           above its worklists. Nothing about the tiles themselves changed — same markup, same
-           click-throughs, same money gate on the fees tile; only their position in the page. -->
-      <div class="kpi-row" id="kpi-row"></div>
-      <p class="dq-notice hidden" id="dash-cap-notice"></p>
       <div class="panel" id="briefing-panel">
         <h3>☀️ My Day
           <!-- R87 · today (T1) — the date is a quiet span in the heading, not a 32px line under
@@ -250,6 +228,13 @@
              panel's). Its cases are rows in the Worth doing band above; hidden unless a read bit. -->
         <p class="panel-sub unactioned-cap hidden" id="unactioned-cap-notice"></p>
       </div>
+      <!-- R102 · T1 — WORK FIRST. The headline tiles (R11-1) and the admin ops strip (R68 · M16) used to
+           sit above My Day, which left three task rows on a laptop's first screen. Daniel's decision
+           (14 Nov 2026, UI/UX review): My Day leads; the firm's numbers and the machinery's health follow
+           it. Same elements, same ids, same click-throughs; only their place in the page. -->
+      <div class="kpi-row" id="kpi-row"></div>
+      <p class="dq-notice hidden" id="dash-cap-notice"></p>
+      <div id="ops-strip" class="ops-strip hidden"></div>
       <!-- R88 · A — ONE WORKLIST. The Watchtower's alerts are My Day rows now (CRITICAL →
            Urgent, WARNING → Today, FYI → Worth doing, one row per case), and the No-next-action
            radar's cases are Worth doing rows with one verb, "Add next step" — its panel is gone.
@@ -333,7 +318,7 @@
                #board-tools by app.js at load; #board-search is moved into it (its listeners come with it).
                #board-adviser stays as a HIDDEN compat select: it still holds the value loadPipeline reads. -->
           <div id="board-tools"></div>
-          <input type="search" id="board-search" class="search" placeholder="Search cases…" aria-label="Search cases">
+          <input type="search" id="board-search" class="search" placeholder="Filter cases…" aria-label="Filter the cases on this page">
           <select id="board-adviser" hidden aria-label="Filter by adviser"></select>
           <!-- R31-B — SAVED FILTER VIEWS (per-browser, localStorage). -->
           <select id="board-views" aria-label="Saved views"><option value="">Saved views…</option></select>
@@ -356,8 +341,8 @@
         <summary>What the colours mean</summary>
         <div class="rep-howcounted-body">
           <p class="board-legend" id="board-legend">
-            <span class="bl-item"><span class="bl-edge bl-edge-amber" aria-hidden="true"></span>Left edge: 14+ days in this stage</span>
-            <span class="bl-item"><span class="bl-edge bl-edge-red" aria-hidden="true"></span>30+ days in this stage</span>
+            <span class="bl-item"><span class="bl-edge bl-edge-amber" aria-hidden="true"></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Slow: in this stage longer than usual</span>
+            <span class="bl-item"><span class="bl-edge bl-edge-red" aria-hidden="true"></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v5M12 17.5v.5"/></svg>Stuck: more than twice as long</span>
             <span class="bl-item"><span class="bl-approx" aria-hidden="true">&#8776;</span>&#8776; or a dashed pill means the date is an estimate, not confirmed</span>
           </p>
         </div>
@@ -430,7 +415,8 @@
                (a month is context, a week is the working horizon, a day is the detail). It is the
                DESKTOP DEFAULT now (owner decision, 28 Aug) — see restoreUserPrefs. -->
           <div class="pipe-segment segment" id="diary-view-toggle" role="group" aria-label="Diary view">
-            <button type="button" class="btn btn-sm seg-btn seg-first scope-active" id="diary-view-month" aria-pressed="true">Month</button>
+            <button type="button" class="btn btn-sm seg-btn seg-first" id="diary-view-agenda" aria-pressed="false" title="The next 14 days as one list">List</button>
+            <button type="button" class="btn btn-sm seg-btn scope-active" id="diary-view-month" aria-pressed="true">Month</button>
             <button type="button" class="btn btn-sm seg-btn" id="diary-view-week" aria-pressed="false">Week</button>
             <button type="button" class="btn btn-sm seg-btn seg-last" id="diary-view-day" aria-pressed="false">Day</button>
           </div>
@@ -443,6 +429,7 @@
       </div>
       <div class="diary-legend" id="diary-legend"></div>
       <div class="diary-grid" id="diary-grid"></div>
+      <div class="diary-agenda hidden" id="diary-agenda"></div>
       <!-- R75 · A1 — Week view: seven time-axis lanes sharing one hour column, Mon–Sun. Built
            entirely by loadDiaryWeek() into this one container (a CSS grid of head cells + lane
            cells), so the month grid and the day lane above/below are never touched by it — the
@@ -599,7 +586,6 @@
            EMPTY and `hidden` in the markup for the same reason every other block on this page is:
            it is money, and money on this page is Owner-only. -->
       <div class="rep-hero hidden" id="report-hero"></div>
-      <div class="rep-hero-sec hidden" id="report-hero-strip"></div>
       <!-- R74 · A4a — the three-money-bases paragraph moves behind a closed disclosure. It is not
            deleted and not shortened (r42 §E pins it verbatim): it is the reference you read once
            and then never again, and it was standing between the reader and the page. Same fold
@@ -1327,6 +1313,7 @@
         <!-- R14 — the password vault is DELIBERATELY excluded from this file (not in EXPORT_TABLES). -->
         <p class="panel-sub"><strong>The password vault is not in this file.</strong> Company logins and passwords are deliberately excluded — an unencrypted backup is the last place they belong. Manage them on the Vault page instead.</p>
         </div></details>
+        <div class="dash-notice warn hidden" id="firm-export-notice" data-state="" role="status"></div>
         <button type="button" class="btn" id="firm-export-btn">Export the firm's data</button>
         <span id="firm-export-last" class="panel-sub" style="margin-left:10px;"></span>
         <div id="firm-export-result"></div>
@@ -1418,7 +1405,7 @@
         <button class="btn btn-primary" id="new-vault-btn">+ New entry</button>
       </div>
       <p class="panel-sub" id="vault-intro">Company password safe. All staff see every entry unless it is restricted; passwords stay hidden until you reveal them.</p>
-      <input type="search" id="vault-search" class="search" aria-label="Search the vault" placeholder="Search the vault — name, owner, username, anything…">
+      <input type="search" id="vault-search" class="search" aria-label="Filter the vault" placeholder="Filter the vault — name, owner, username, anything…">
       <div id="vault-segment" class="pipe-segment" role="group" aria-label="Vault category"></div>
       <div id="vault-list"></div>
     </section>
@@ -1467,6 +1454,7 @@
   <div id="chat-log"></div>
   <form id="chat-form">
     <textarea id="chat-input" rows="2" placeholder="Ask anything — 'what's due today?', 'draft a chase for the Bellamys'…"></textarea>
+    <button type="button" class="btn btn-ghost hidden" id="chat-mic" aria-label="Dictate" aria-pressed="false" title="Dictate — speak and the words are typed for you"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="btn btn-primary" id="chat-send">Send</button>
   </form>
 </aside>

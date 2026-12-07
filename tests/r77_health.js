@@ -17,15 +17,9 @@
          as good as the recording); an empty window renders emptyState, not a
          clean sheet. Chip id rep-nav-apptoutcomes, section-scoped.
 
-     §B  THE BACKUP NAG RUNS THE EXPORT (B2). The Today banner's button
-         (#dash-export-run-btn) now calls dashBackupNow(): the OWNER gets
-         exportFirmData() DIRECTLY — the same house confirm ("Export the
-         firm's data?", #ovl-confirm-ok), the same file, the same
-         last_full_export_at stamp, and the banner clears in place when the
-         export lands; Cancel stamps nothing and the nag stays. A NON-OWNER
-         reaching the function deep-links to Settings' Data & backup section
-         (nav + goliveJump('#firm-export-panel')) instead of the page top.
-         The banner itself stays owner-only (r13 §A2's contract, untouched).
+     §B  THE BACKUP REMINDER (B2, re-homed in R149). It no longer sits on
+         Today: it is one line inside Settings › Data & backup, above the
+         export button, and the export clears it in place.
 
      §C  THE COMPLETED-FILE AUDIT WATCHLIST (B3). #dh-tile-completedgaps
          ("Completed with file gaps · 6 months"), owner-only, WATCH band on
@@ -285,78 +279,37 @@ const apptGroundTruth = (page) => page.evaluate(() => {
     }
 
     /* =====================================================================
-       §B · B2 — the backup nag runs the export (owner), deep-links (others)
+       §B · B2 (R149) — the backup reminder lives in Settings, not on Today
        ===================================================================== */
     {
-      console.log("\n— §B · owner: the banner button IS the export — same confirm, stamps the date, clears the nag (p4)");
+      console.log("\n— §B · R149: no backup banner on Today; the reminder sits in Settings › Data and the export clears it (p4)");
       const page = await boot(browser, "p4");
       const errBefore = realErrs(page).length;
       await page.evaluate(async () => { await window.__mockDb.from("settings").upsert([{ key: "last_full_export_at", value: "" }]); });
       await goPage(page, "emails", 900);
       await goPage(page, "dashboard", 2600);
-      const ban = await page.evaluate(() => {
-        const fold = document.querySelector(".dash-notice-fold");
-        if (fold && !fold.open) fold.open = true;
-        const n = document.getElementById("dash-export-notice");
-        return { state: n && n.dataset.state, txt: n ? n.textContent.replace(/\s+/g, " ").trim() : "", btn: !!document.getElementById("dash-export-run-btn") };
+      ok("§B1 · Today shows no backup banner, even with no export ever taken", !(await page.$("#dash-export-notice")));
+      ok("§B1b · the banner's handler is gone with it", await page.evaluate(() => typeof window.dashBackupNow === "undefined"));
+      await goPage(page, "settings/data", 2200);
+      const note = await page.evaluate(() => {
+        const n = document.getElementById("firm-export-notice");
+        return { state: n && n.dataset.state, shown: !!n && !n.classList.contains("hidden"), txt: n ? n.textContent : "" };
       });
-      eq("§B1 · never-exported banner renders", ban.state, "never");
-      ok("§B1b · r13's words survive — \"No firm backup has ever been taken\"", /No firm backup has ever been taken/.test(ban.txt), ban.txt);
-      ok("§B1c · the button is #dash-export-run-btn, not a bare nav('settings')", ban.btn, ban.txt);
+      ok("§B2 · Settings › Data shows the never-exported reminder", note.state === "never" && note.shown && /No firm backup has ever been taken/.test(note.txt), JSON.stringify(note));
 
-      /* Cancel first: the confirm is exportFirmData's own house overlay, and Cancel writes nothing. */
-      await page.evaluate(() => document.getElementById("dash-export-run-btn").click());
+      await page.click("#firm-export-btn");
       await page.waitForTimeout(600);
-      const title1 = await txt(page, "#ovl-confirm-title");
-      eq("§B2 · the button raises exportFirmData's OWN confirm, unweakened", title1, "Export the firm's data?");
-      const bodyHasWarning = await page.$eval("#ovl-confirm-body", (e) => /unencrypted/i.test(e.textContent)).catch(() => false);
-      ok("§B2b · …with the unencrypted-file warning intact", bodyHasWarning);
-      await page.click("#ovl-confirm-cancel");
-      await page.waitForTimeout(700);
-      const afterCancel = await page.evaluate(async () => {
-        const { data } = await window.__mockDb.from("settings").select("value").eq("key", "last_full_export_at").single();
-        return { stamp: (data && data.value) || "", banner: !!document.getElementById("dash-export-notice") };
-      });
-      eq("§B3 · Cancel stamps nothing", afterCancel.stamp, "");
-      ok("§B3b · …and the nag stays", afterCancel.banner);
-
-      /* OK: the export runs from Today, stamps, and the banner clears in place. */
-      await page.evaluate(() => document.getElementById("dash-export-run-btn").click());
-      await page.waitForTimeout(600);
+      eq("§B3 · the export asks first, unweakened", await txt(page, "#ovl-confirm-title"), "Export the firm's data?");
       await page.click("#ovl-confirm-ok");
       await page.waitForTimeout(3200);
       const post = await page.evaluate(async () => {
         const { data } = await window.__mockDb.from("settings").select("value").eq("key", "last_full_export_at").single();
-        return {
-          stamp: (data && data.value) || "",
-          bannerGone: !document.getElementById("dash-export-notice"),
-          toast: (document.getElementById("toast") || {}).textContent || "",
-        };
+        const n = document.getElementById("firm-export-notice");
+        return { stamp: (data && data.value) || "", hidden: !!n && n.classList.contains("hidden") };
       });
       ok("§B4 · last_full_export_at is stamped to (about) now", !!post.stamp && Math.abs(Date.now() - new Date(post.stamp).getTime()) < 60000, post.stamp);
-      ok("§B4b · the banner clears in front of the person who pressed it", post.bannerGone);
-      ok("§B4c · the toast is the export's own summary (\"Exported N rows from N tables\")", /Exported [\d,]+ rows from \d+ tables/.test(post.toast), post.toast);
+      ok("§B4b · the reminder clears in front of the person who pressed it", post.hidden);
       eq("§B · no console errors", realErrs(page).slice(errBefore), []);
-      await page.close();
-    }
-
-    {
-      console.log("\n— §B5 · non-owner: no banner (r13 §A2 holds), and dashBackupNow deep-links to Data & backup (p1)");
-      const page = await boot(browser, "p1");
-      const errBefore = realErrs(page).length;
-      await goPage(page, "dashboard", 2400);
-      ok("§B5a · the backup banner never renders for a non-owner (r13 §A2, unchanged)",
-        !(await page.$("#dash-export-notice")));
-      await page.evaluate(() => window.dashBackupNow(null));
-      await page.waitForTimeout(2000);
-      const deep = await page.evaluate(() => ({
-        onSettings: !document.getElementById("page-settings").classList.contains("hidden"),
-        confirmOpen: !document.getElementById("overlay-backdrop").classList.contains("hidden"),
-        panelThere: !!document.getElementById("firm-export-panel"),
-      }));
-      ok("§B5b · a non-owner lands on Settings, at the Data & backup panel — never in an export confirm",
-        deep.onSettings && deep.panelThere && !deep.confirmOpen, JSON.stringify(deep));
-      eq("§B5 · no console errors", realErrs(page).slice(errBefore), []);
       await page.close();
     }
 

@@ -148,7 +148,7 @@
            between the heading and the KPI row: R11-1 established that the five headline figures
            come first and tests/r11_ux.js locks that order (#today-heading → #kpi-row →
            #briefing-panel). These are system-health banners — "the 8am automation has not
-           confirmed a run", "there is no firm backup" — and a banner above the title is where a
+           confirmed a run" (R149: the backup reminder moved to Settings › Data) — and a banner above the title is where a
            reader expects one. Empty (and display:none) whenever there is nothing to say. -->
       <div id="dash-notices"></div>
       <!-- R72 · A4 (panel M7) — "SINCE YOU WERE LAST HERE". One dismissible line for RETURNING
@@ -1313,6 +1313,7 @@
         <!-- R14 — the password vault is DELIBERATELY excluded from this file (not in EXPORT_TABLES). -->
         <p class="panel-sub"><strong>The password vault is not in this file.</strong> Company logins and passwords are deliberately excluded — an unencrypted backup is the last place they belong. Manage them on the Vault page instead.</p>
         </div></details>
+        <div class="dash-notice warn hidden" id="firm-export-notice" data-state="" role="status"></div>
         <button type="button" class="btn" id="firm-export-btn">Export the firm's data</button>
         <span id="firm-export-last" class="panel-sub" style="margin-left:10px;"></span>
         <div id="firm-export-result"></div>

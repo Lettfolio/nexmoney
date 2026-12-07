@@ -6201,12 +6201,12 @@ async function exportFirmData() {
     a.download = `nexmoney-export-${localDateStr()}.json`;
     a.click();
     setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) { /* already gone */ } }, 30000);
-    /* The stamp is what the Today-page nag reads. Best effort and reported honestly: a file that downloaded
+    /* The stamp is what the Settings backup reminder reads. Best effort and reported honestly: a file that downloaded
        is a backup whether or not the stamp saved… */
       let stampWarn = "";
     const nowIso = new Date().toISOString();
     const { error: stampErr } = await db.from("settings").upsert([{ key: "last_full_export_at", value: nowIso }]);
-    if (stampErr) stampWarn = " · the export date could not be saved (" + stampErr.message + "), so the reminder on Today may still show";
+    if (stampErr) stampWarn = " · the export date could not be saved (" + stampErr.message + "), so the backup reminder may still show";
     else { settings.last_full_export_at = nowIso; renderExportLastLine(); }
     const okTables = Object.keys(counts).length;
     const summary = `Exported ${total.toLocaleString()} rows from ${okTables} table${okTables === 1 ? "" : "s"}`
@@ -6235,6 +6235,15 @@ function renderExportLastLine() {
   el.textContent = at && days != null && !isNaN(days)
     ? `Last export: ${fmtD(at)} — ${days === 0 ? "today" : days === 1 ? "yesterday" : days + " days ago"}.`
     : "No export has ever been taken from this system.";
+  /* R149: THE BACKUP REMINDER LIVES HERE NOW (it was a banner above Today's title). Same rule as before:
+     never exported, or older than EXPORT_NAG_DAYS → one line above the export button; fresh → nothing. */
+  const note = $("#firm-export-notice");
+  if (!note) return;
+  const due = !at ? "never" : (days != null && !isNaN(days) && days > EXPORT_NAG_DAYS ? "stale" : "");
+  note.dataset.state = due;
+  note.classList.toggle("hidden", !due);
+  note.textContent = due === "never" ? "💾 No firm backup has ever been taken — export one below."
+    : due === "stale" ? `💾 No firm backup in ${days} days — export one below.` : "";
 }
 async function sendDigestNow() {
   const btn = $("#send-digest-btn");
@@ -6917,8 +6926,7 @@ function renderTodayKpis() {
    banner that cries wolf every morning is a banner nobody reads by Thursday.
 
    Everyone sees the heartbeat — an adviser whose client emails are not going
-   out is the person who finds out first. The BACKUP nag is Owner-only: it is
-   Owner-only work (the export button is), and nobody else can act on it.
+   out is the person who finds out first. (R149: the backup reminder now lives in Settings › Data & backup.)
    ========================================================================== */
 const CRON_STALE_HOURS = 48;
 /* R74 · A3: the email run's wall-clock time, said the way the SMS line beside it has said its own since R63:
@@ -7068,26 +7076,6 @@ window.dashRunCronNow = function (btn) {
      settings.last_cron_run_at, which an unscoped run has just moved forward. */
   return runQueueNow(btn, async () => { await refreshHeartbeatKeys(); renderDashNotices(); });
 };
-/* R77 · B2: THE BACKUP NAG RUNS THE EXPORT. One button, split by role, and the split is stated rather than implied:
-   OWNER exportFirmData() DIRECTLY — the same function, the same house confirm ("Export the firm's data?" /
-   #ovl-confirm-ok), the same file and the same last_full_export_at stamp the Settings button produces. NON-OWNER
-   the banner itself is Owner-only (r13 §A2 pins that), so this leg guards the function rather than serving an
-   audience — but exportFirmData would refuse a non-owner with a toast anyway, and a refusal toast is a dead end
-   where a route exists. … */
-window.dashBackupNow = async function (btn) {
-  if (!isOwner()) {
-    nav("settings", true, "data");   // R89 · D: the export lives on the Data tab
-    setTimeout(() => goliveJump("#firm-export-panel"), 700);
-    return;
-  }
-  if (btn) btn.disabled = true;
-  try {
-    await exportFirmData();
-    renderDashNotices();   // the stamp exportFirmData just wrote is what this banner is drawn from
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-};
 /* R74 · A3 (panel D-25 + A#9): THE HEARTBEAT, READ ONCE, BY EVERYONE. Today's banner has known since R13 whether
    the 8am run has stopped. Three states, the same three the banner draws: "unknown" — the deployment has never
    taken the v13 stamp. No key, so no claim about runs is made anywhere (the banner's own rule). "never" — the key
@@ -7134,25 +7122,8 @@ function renderDashNotices() {
       heads.push(`the 8am automation last ran ${days} day${days === 1 ? "" : "s"} ago`);
     }
   }
-  /* R13 · M-42: the backup nag. Same key the Settings panel stamps. Owner-only, quiet, and it names the
-     number of days rather than saying "a while ago"… */
-  if (isOwner()) {
-    const expKnown = Object.prototype.hasOwnProperty.call(settings, "last_full_export_at");
-    const expAt = String(settings.last_full_export_at || "").trim();
-    const days = expAt ? daysSinceLocal(expAt) : null;
-    const expBtn = `<button type="button" class="dash-notice-link" id="dash-export-run-btn" ${actAttr("dashBackupNow", "$this")} title="${esc(isOwner()
-      ? "Runs the firm export right here — the same confirm and the same file as Settings › Data & backup, and it stamps the export date so this reminder clears."
-      : "Opens Settings at the Data & backup section.")}">${isOwner() ? "💾 Export it now" : "Go to Settings"}</button>`;
-    if (!expAt) {
-      bits.push(`<div class="dash-notice" id="dash-export-notice" data-state="never"><span class="dash-notice-msg">💾 No firm backup has ever been taken${expKnown ? "" : ""} — the button exports one from here.</span>
-        ${expBtn}</div>`);
-      heads.push("no firm backup has ever been taken");
-    } else if (days != null && !isNaN(days) && days > EXPORT_NAG_DAYS) {
-      bits.push(`<div class="dash-notice" id="dash-export-notice" data-state="stale"><span class="dash-notice-msg">💾 No firm backup in ${days} days — the button exports one from here.</span>
-        ${expBtn}</div>`);
-      heads.push(`no firm backup in ${days} days`);
-    }
-  }
+  /* R149: the backup reminder moved to Settings › Data & backup (renderExportLastLine) — Daniel: it got in
+     the way at the top of Today. */
   /* R69 · A2/L2: TWO BANNERS ARE A WALL, ONE IS A SENTENCE. These strips sit above the page title, so every line
      they take is a line of Today the reader has to scroll past before reaching anything they can act on — and on a
      390px phone the Owner's two banners (stuck automation + no backup) were 182px of it before the heading even
@@ -28026,6 +27997,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r148";   // R89
+window.__nxTag_app = "r149";   // R89
 
 init();

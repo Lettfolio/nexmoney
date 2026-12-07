@@ -230,9 +230,8 @@ const readBlobJson = (page) => page.evaluate(async () => (window.__blob ? JSON.p
       const lastLine = await page.$eval("#firm-export-last", (e) => e.textContent);
       ok("A1 · the Settings page's own 'last export' line says today", /today/i.test(lastLine), lastLine);
 
-      await goto(page, "dashboard");
-      const nagAfter = await page.$$eval("#dash-export-notice", (els) => els.length);
-      eq("A1 · with a fresh export the Today nag is silent (fresh state)", nagAfter, 0);
+      const nagAfter = await page.$eval("#firm-export-notice", (e) => e.classList.contains("hidden"));
+      eq("A1 · with a fresh export the Settings backup reminder is silent (fresh state, R149)", nagAfter, true);
 
       // Failure path — delete a table from the mock db copy in-page, then re-export.
       await page.evaluate(() => { delete window.__mockDb.from; });
@@ -266,19 +265,22 @@ const readBlobJson = (page) => page.evaluate(async () => (window.__blob ? JSON.p
        A2 · M-42 — TODAY NAG: never / stale / owner-only
        ======================================================================= */
     {
-      console.log("\n— A2 · M-42 · Today's backup nag: never / stale states, owner-only");
+      console.log("\n— A2 · M-42 · the backup reminder (R149: moved from Today to Settings › Data): never / stale / owner-only");
       const page = await newPage(browser, "p4", { skipTour: true });
       await page.evaluate(async () => { await window.__mockDb.from("settings").upsert([{ key: "last_full_export_at", value: "" }]); });
       await goto(page, "dashboard");
-      const neverEl = await page.$("#dash-export-notice[data-state='never']");
-      ok("A2 · never-exported state renders and says so", !!neverEl);
+      eq("A2 · R149 · Today carries no backup banner", await page.$$eval("#dash-export-notice", (els) => els.length), 0);
+      await goto(page, "settings/data");
+      const neverEl = await page.$("#firm-export-notice[data-state='never']:not(.hidden)");
+      ok("A2 · never-exported state renders in Settings and says so", !!neverEl);
       const neverTxt = neverEl ? await neverEl.textContent() : "";
       ok("A2 · …in words, not just a class name", /No firm backup has ever been taken/i.test(neverTxt), neverTxt);
 
       const staleAt = new Date(Date.now() - 40 * 86400000).toISOString();
       await page.evaluate(async (v) => { await window.__mockDb.from("settings").upsert([{ key: "last_full_export_at", value: v }]); }, staleAt);
       await goto(page, "dashboard");
-      const staleEl = await page.$("#dash-export-notice[data-state='stale']");
+      await goto(page, "settings/data");
+      const staleEl = await page.$("#firm-export-notice[data-state='stale']:not(.hidden)");
       ok("A2 · a 40-day-old export renders the stale state", !!staleEl);
       const staleTxt = staleEl ? await staleEl.textContent() : "";
       /* R104: the app counts CALENDAR days in UK time, so "40 × 24h ago" reads 39 for the hour before midnight UTC
@@ -287,9 +289,9 @@ const readBlobJson = (page) => page.evaluate(async () => (window.__blob ? JSON.p
       ok("A2 · …naming the day count", Math.abs(staleDays - 40) <= 1 && new RegExp(`\\b${staleDays}\\s+days\\b`).test(staleTxt), staleTxt);
 
       const advPage = await newPage(browser, "p2", { skipTour: true });
-      await goto(advPage, "dashboard");
-      const advNag = await advPage.$$eval("#dash-export-notice", (els) => els.length);
-      eq("A2 · the backup nag never shows to a non-Owner, regardless of staleness", advNag, 0);
+      await goto(advPage, "settings/data");
+      const advNag = await advPage.$eval("#firm-export-panel", (e) => e.classList.contains("hidden"));
+      eq("A2 · the backup reminder never shows to a non-Owner (its whole panel is Owner-only)", advNag, true);
       await advPage.close();
 
       ok("A2 · no console errors", !page.__err, JSON.stringify(page.__err));
