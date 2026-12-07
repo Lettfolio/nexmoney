@@ -5102,12 +5102,17 @@ if (ROW_ONE()) {
   window.addEventListener("resize", stripHints);
   // Select all ticks row boxes in place (no redraw), so the cap is re-read after any tick.
   document.addEventListener("change", (e) => { if (e.target instanceof Element && e.target.matches("input[type=checkbox]")) setTimeout(capLists, 0); });
+  /* R150 · S4: the five whole-page passes ran on every batch of DOM changes — 18 times while Today painted on a phone.
+     They now run once per frame, just before it paints, so nothing is ever seen unfixed. iconize/tuckProse still
+     run at once, on the added nodes only. */
+  let passQueued = false;
+  const passes = () => { passQueued = false; tuckReports(); stripHints(); phoneRows(); phoneCase(); capLists(); };
   const start = () => {
-    iconize(document.body); tuckProse(document.body); tuckReports(); stripHints(); phoneRows(); phoneCase(); capLists();
+    iconize(document.body); tuckProse(document.body); passes();
     new MutationObserver((ms) => { ms.forEach((m) => {
       if (m.type === "characterData") iconize(m.target);
       else m.addedNodes.forEach((n) => { if (!(n.nodeType === 1 && n.matches("svg.ic"))) { iconize(n); tuckProse(n); } });
-    }); tuckReports(); stripHints(); phoneRows(); phoneCase(); capLists(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }); if (!passQueued) { passQueued = true; requestAnimationFrame(passes); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
   };
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 }
@@ -8902,6 +8907,19 @@ function retentionWantsMe(caseId) {
   const cb = document.querySelector(`input.ret-tome-cb[data-ret-tome="${CSS.escape(String(caseId))}"]:checked`);
   return !!cb;
 }
+/* R150 · C4: the call task's due date, the formula queue_automated_emails() uses at 08:00 — 120 days before the
+   rate ends, but at least 35 days out (the reminder email lands first) and at least 14 days before it ends;
+   never before tomorrow. The hand-started case used "three months before", so the two disagreed. */
+function retentionTaskDue(rateEnd, now) {
+  const day = (d) => localDateStr(d);
+  const t = now ? new Date(now) : new Date();
+  const plus = (base, n) => { const d = new Date(base); d.setDate(d.getDate() + n); return d; };
+  const today = new Date(t.getFullYear(), t.getMonth(), t.getDate(), 12);
+  const end = new Date(rateEnd + "T12:00:00");
+  const a = day(plus(today, 35)), b = day(plus(end, -120)), cap = day(plus(end, -14)), floor = day(plus(today, 1));
+  const lead = a > b ? a : b, capped = lead < cap ? lead : cap;
+  return capped > floor ? capped : floor;
+}
 window.startRetentionCase = async function (caseId, ev, opts) {
   const o = opts || {};
   const done = (status, msg) => { if (!o.silent && msg) toast(msg); return { status, message: msg || "", caseId }; };
@@ -8925,11 +8943,7 @@ window.startRetentionCase = async function (caseId, ev, opts) {
     }
     const { data: cl } = await db.from("clients").select("id,first_name,last_name,email").eq("id", c.client_id).single();
     const clientName = [cl?.first_name, cl?.last_name].filter(Boolean).join(" ") || "this client";
-    // Same due-date formula as the RPC: three months before the rate ends, never in the past.
-    const due = new Date(c.rate_end_date + "T12:00:00");
-    due.setMonth(due.getMonth() - 3);
-    const tomorrow = Date.now() + 86400000;
-    const dueStr = localDateStr(Math.max(due.getTime(), tomorrow));
+    const dueStr = retentionTaskDue(c.rate_end_date);
     /* R6-31: a retention case is about ONE BUILDING, and every artefact this flow creates used to name only
        the person. On a portfolio landlord with two expiring rates the confirm dialog… */
     const propFull = propAddress(c);
@@ -27997,6 +28011,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r149";   // R89
+window.__nxTag_app = "r150";   // R89
 
 init();

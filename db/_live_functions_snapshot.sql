@@ -1155,6 +1155,7 @@ begin
   for r in
     select c.id, c.client_id, c.case_kind, c.lender, c.rate_percent, c.rate_type,
            c.rate_end_date, c.rate_end_estimated, c.assigned_to, c.property_address,
+           c.product_name, c.loan_amount, c.property_value, c.erc_end_date, c.term_years,  -- R150 · C4
            (c.rate_end_date < current_date) as rate_ended,
            cl.email, cl.phone, cl.sms_opt_out,
            cl.suppress_automation, cl.comms_optout  -- R84 (F2): care flags, read once per case
@@ -1181,12 +1182,19 @@ begin
                                     and p.role in ('owner','admin','adviser','staff'))
                      then r.assigned_to else owner_id end;  -- R84 (F4)
 
+    -- R150 · C4: the successor carries what the hand-started one (Start on the Retention page) always
+    -- has: product, loan, value, ERC end, term and "Repeat client"; a purchase or further advance
+    -- becomes a remortgage, while buy-to-let and product transfer keep their kind.
     insert into cases (client_id, case_kind, stage, lender, rate_percent, rate_type,
                        rate_end_date, rate_end_estimated, retention_source_case_id, assigned_to,
-                       property_address)
-    values (r.client_id, r.case_kind, 'enquiry', r.lender, r.rate_percent, r.rate_type,
+                       property_address, product_name, loan_amount, property_value,
+                       erc_end_date, term_years, lead_source)
+    values (r.client_id,
+            case when r.case_kind in ('buy_to_let','product_transfer') then r.case_kind else 'remortgage' end,  -- R150 · C4
+            'enquiry', r.lender, r.rate_percent, r.rate_type,
             r.rate_end_date, r.rate_end_estimated, r.id, assignee,  -- R84 (F4)
-            r.property_address)
+            r.property_address, r.product_name, r.loan_amount, r.property_value,
+            r.erc_end_date, r.term_years, 'Repeat client')  -- R150 · C4
     returning id into new_case;
 
     if r.rate_ended then

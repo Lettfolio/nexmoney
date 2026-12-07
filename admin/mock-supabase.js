@@ -5875,7 +5875,7 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
       var srcAddr = src.property_address ? String(src.property_address) : "";
       var succ = applyInsertDefaults("cases", {
         client_id: src.client_id,
-        case_kind: src.case_kind === "buy_to_let" ? "buy_to_let" : "remortgage",
+        case_kind: (src.case_kind === "buy_to_let" || src.case_kind === "product_transfer") ? src.case_kind : "remortgage",  /* R150 · C4 */
         stage: "enquiry",
         lender: src.lender, product_name: src.product_name,
         loan_amount: src.loan_amount, property_value: src.property_value,
@@ -5903,8 +5903,12 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
       });
       /* "Call client — rate ends …", due 3 months before the rate ends, never in the past. R6.4 — the first
          address line goes in the middle where there is one… */
-      var due = new Date(src.rate_end_date + "T12:00:00");
-      due.setMonth(due.getMonth() - 3);
+      /* R150 · C4: production's formula — end − 120 days, at least 35 days out, at most end − 14, never before tomorrow. */
+      var endD = new Date(src.rate_end_date + "T12:00:00");
+      var lead = shift(35), e120 = new Date(endD); e120.setDate(e120.getDate() - 120);
+      var due = lead.getTime() > e120.getTime() ? lead : e120;
+      var cap = new Date(endD); cap.setDate(cap.getDate() - 14);
+      if (due.getTime() > cap.getTime()) due = cap;
       var tomorrow = shift(1);
       DB.case_tasks.push({
         id: nid("tk"), case_id: succ.id,
