@@ -159,8 +159,10 @@ const wordsOf = (t) => String(t || "").trim().split(/\s+/).filter(Boolean).lengt
         };
       });
       ok("A1a · the first actionable My Day row starts at ≤ 380px (was 660)", m.firstTop != null && m.firstTop <= 380, `top=${m.firstTop}`);
-      ok("A1b · ≤ 120 rendered words stand between the top of the page and that row (was 249) — and the chips, tiles and verbs are most of them", m.above <= 120, `words=${m.above}`);
-      ok("A1b2 · …of which ≤ 45 are PROSE (sentences that are not a control's own label; was ~185)", m.prose <= 45, `prose=${m.prose} total=${m.above}`);
+      /* R149: the backup banner left Today, so the Owner's lone cron banner now shows in full (the same banner Kim
+         has always seen) instead of folding with the backup one into a one-line summary: +~10 words, ceiling 120 → 130. */
+      ok("A1b · ≤ 130 rendered words stand between the top of the page and that row (was 249) — and the chips, tiles and verbs are most of them", m.above <= 130, `words=${m.above}`);
+      ok("A1b2 · …of which ≤ 56 are PROSE (sentences that are not a control's own label; was ~185; R149: 45 → 56, see above)", m.prose <= 56, `prose=${m.prose} total=${m.above}`);
       ok("A1c · the ops strip is chips only — #ops-strip-sub is gone", !m.opsSub);
       ok("A1d · …and every chip still says what it counts and where it goes, in its title", m.opsChips.length >= 6 && m.opsChips.every((n) => n > 20), JSON.stringify(m.opsChips));
       eq("A1e · the scope word is said exactly ONCE on Today, and never under a tile", [m.scopeTags, m.tileScopeTags], [1, 0]);

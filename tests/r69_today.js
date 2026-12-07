@@ -419,28 +419,18 @@ function readGroup(page, caseId) {
       await page.close();
     }
 
-    // The banner strip: two notices collapse to one line, one notice does not.
+    /* R149: the backup reminder left Today for Settings › Data & backup, so the Owner's strip is the cron
+       banner alone — one notice, no expander, and no backup line above the title. */
     const owner = await boot(browser, "p4", { viewport: { width: 390, height: 844 } });
     await goto(owner, "dashboard", 1600);
-    const nf = await owner.evaluate(() => {
-      const fold = document.querySelector("#dash-notices details.dash-notice-fold");
-      const strip = document.querySelector("#dash-notices");
-      return {
-        notices: document.querySelectorAll("#dash-notices .dash-notice").length,
-        hasFold: !!fold,
-        open: fold ? fold.open : null,
-        summary: fold ? fold.querySelector("summary").textContent.replace(/\s+/g, " ").trim() : null,
-        summaryH: fold ? Math.round(fold.querySelector("summary").getBoundingClientRect().height) : null,
-        stripH: Math.round(strip.getBoundingClientRect().height),
-        cronInside: !!(fold && fold.querySelector("#dash-cron-notice")),
-        exportInside: !!(fold && fold.querySelector("#dash-export-notice")),
-      };
-    });
-    ok("B · p4 · the owner's two health banners collapse into one strip", nf.notices >= 2 && nf.hasFold === true, JSON.stringify(nf));
-    eq("B · …closed by default", nf.open, false);
-    ok("B · …whose summary names both, on one line", /2 things to look at/.test(nf.summary || "") && nf.summaryH != null && nf.summaryH < 48, JSON.stringify(nf));
-    ok("B · …with both banners themselves inside it, untouched", nf.cronInside && nf.exportInside, JSON.stringify(nf));
-    ok("B · …and the whole strip now costs one line, not four", nf.stripH < 60, JSON.stringify(nf));
+    const nf = await owner.evaluate(() => ({
+      notices: document.querySelectorAll("#dash-notices .dash-notice").length,
+      hasFold: !!document.querySelector("#dash-notices details.dash-notice-fold"),
+      cronDirect: !!document.querySelector("#dash-notices > #dash-cron-notice"),
+      exportAnywhere: !!document.querySelector("#dash-notices #dash-export-notice"),
+    }));
+    ok("B · p4 (R149) · the owner's strip is the cron banner alone, with no expander", nf.notices === 1 && nf.hasFold === false && nf.cronDirect, JSON.stringify(nf));
+    ok("B · p4 (R149) · …and no backup reminder above Today's title", nf.exportAnywhere === false, JSON.stringify(nf));
     ok("B · p4 · no console/page errors", realErr(owner).length === 0, realErr(owner).join(" | ").slice(0, 300));
     await owner.close();
 
