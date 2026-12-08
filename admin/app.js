@@ -3722,16 +3722,16 @@ async function init() {
 async function enterApp(session) {
   /* R86 · V3: FRESH TRUTH FIRST. getAuthenticatorAssuranceLevel() reads the STORED session's user.factors,
      which is stale until the token refreshes. listFactors() asks the server. */
-  const hasFactor = await mfaHasVerifiedFactor();
+  /* R151 · S6: the factor check and the two gate calls go out together (they were two waves at every load). The
+     decisions below read them in the same order as before; a session that is sent to the challenge screen has
+     only asked my_role() and session_ok() early, and showApp asks my_role() again after the code. */
+  const [hasFactor, , ok] = await Promise.all([mfaHasVerifiedFactor(), resolveMyRole(session), sessionOkLive()]);
   let aal = null;
   try {
     const r = await db.auth.mfa.getAuthenticatorAssuranceLevel();
     aal = r && r.data ? r.data : null;
   } catch (e) { aal = null; }   // an auth outage: the server still gates; fall through to session_ok()
   if (hasFactor && (!aal || aal.currentLevel !== "aal2")) return showMfaChallenge(session);
-  /* R134: the two gate calls do not depend on each other, so they go out together (live, 26 Nov: 550 ms then
-     158 ms in series). The decision below reads them in the same order as before. */
-  const [, ok] = await Promise.all([resolveMyRole(session), sessionOkLive()]);
   if (!STAFF_ROLES.includes(MY_ROLE)) return showApp(session);   // not staff at all → showApp's own gate signs them out with the honest toast
   /* R86 · V4: THE SERVER DECIDES. session_ok() (db/r86/01) is the one expression every RLS helper and RPC
      guard evaluates; asking it is asking whether this session will read anything. true → in… */
@@ -28011,6 +28011,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r150";   // R89
+window.__nxTag_app = "r151";   // R89
 
 init();
