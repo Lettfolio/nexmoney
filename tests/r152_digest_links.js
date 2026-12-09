@@ -10,7 +10,9 @@ const J = (x) => JSON.stringify(x);
 const REPO = "/root/nx";
 (async () => {
   console.log("§A — the source");
-  const v7 = fs.readFileSync(path.join(REPO, "edge", "owner-digest-v7.ts"), "utf8");
+  // v7 left the tree in R152 (r97_docs A2: one source per function); read it from history, else skip A5.
+  let v7 = null;
+  try { v7 = require("child_process").execSync("git -C " + REPO + " show ed38303~1:edge/owner-digest-v7.ts", { stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch (e) { /* shallow checkout */ }
   const v8 = fs.readFileSync(path.join(REPO, "edge", "owner-digest-v8.ts"), "utf8");
   ok("A1 · links are built from settings.site_url and /admin/#", /settings\.get\("site_url"\)/.test(v8) && /\$\{site\}\/admin\/#\$\{hash\}/.test(v8));
   const hashes = [...new Set([...v8.matchAll(/(?:heading\("[^"]+", |link\()"([a-z/]+)"/g)].map((m) => m[1]))].sort();
@@ -18,9 +20,12 @@ const REPO = "/root/nx";
   ok("A3 · an alert with a case links to that case", /link\(a\.case_id \? `case\/\$\{a\.case_id\}` : "today"/.test(v8) && /select\("title, detail, severity, created_at, case_id"\)/.test(v8));
   ok("A4 · every link's address is escaped", /href="\$\{esc\(adminUrl\(hash\)\)\}"/.test(v8));
   const body8 = v8.slice(v8.indexOf("// owner-digest v7"));
-  const a = v7.split("\n"), b = body8.split("\n");
-  const changed = b.filter((l) => !a.includes(l));
-  ok("A5 · v8 is v7 plus the link lines only", changed.length <= 16 && changed.every((l) => /link\(|heading\(|adminUrl|site_url|case_id|R152/.test(l)), J(changed.map((l) => l.trim().slice(0, 80))));
+  if (v7) {
+    const a = v7.split("\n"), b = body8.split("\n");
+    const changed = b.filter((l) => !a.includes(l));
+    ok("A5 · v8 is v7 plus the link lines only", changed.length <= 16 && changed.every((l) => /link\(|heading\(|adminUrl|site_url|case_id|R152/.test(l)), J(changed.map((l) => l.trim().slice(0, 80))));
+  }
+  ok("A6 · the R86 second-factor gate and the cron-key path survive", /uc\.rpc\("session_ok"\)/.test(v8) && /req\.headers\.get\("x-cron-key"\)/.test(v8) && /second factor required/.test(v8));
 
   console.log("§B — each link opens its page");
   const b2 = await chromium.launch();
