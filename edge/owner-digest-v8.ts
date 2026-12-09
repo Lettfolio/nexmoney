@@ -1,4 +1,12 @@
 // =============================================================================
+// owner-digest v8 — R152 · C10 (links)
+// Copied VERBATIM from owner-digest v7; the ONLY change is that each section of the email now opens the
+// back office where its numbers live: Yesterday's leads → Today, Money → Money, each alert with a case →
+// that case (others → Today), Protection → Protection, Rate-end horizon → Retention, and a footer link.
+// The links are built from settings.site_url (https://www.nexmoney.co.uk) + /admin/#<page>; a signed-out
+// reader signs in first and lands on the same page. watch_alerts now also reads case_id. Nothing else moves.
+// =============================================================================
+// =============================================================================
 // owner-digest v7 — R86 · V1 (second factor)
 // Copied VERBATIM from owner-digest v6; the ONLY change is the session_ok() gate right after the
 // caller's user is resolved: an owner/admin session that has not verified its
@@ -144,7 +152,7 @@ Deno.serve(async (req) => {
       admin.from("cases").select("broker_fee").eq("fee_status", "requested"),
       admin.from("cases").select("protection_status").not("stage", "in", "(completed,not_proceeding)").in("protection_status", ["not_discussed", "discussed", "quoted", "policy_taken"]),
       admin.from("cases").select("rate_end_date").gte("rate_end_date", today).lte("rate_end_date", horizonEnd).is("retention_source_case_id", null).neq("stage", "not_proceeding"),
-      admin.from("watch_alerts").select("title, detail, severity, created_at").is("resolved_at", null),
+      admin.from("watch_alerts").select("title, detail, severity, created_at, case_id").is("resolved_at", null),
     ]);
 
     const staff = must(staffRes, "profiles") as Array<{ id: string; full_name: string | null; email: string | null }>;
@@ -181,7 +189,7 @@ Deno.serve(async (req) => {
     for (const r of rateRows) { if (!r.rate_end_date) continue; const d = daysBetween(today, r.rate_end_date); if (d <= 30) horizon.d30++; else if (d <= 60) horizon.d60++; else if (d <= 90) horizon.d90++; }
 
     const severityRank: Record<string, number> = { crit: 0, warn: 1, info: 2 };
-    const allAlerts = (must(alertsRes, "watch_alerts") as Array<{ title: string | null; detail: string | null; severity: string | null; created_at: string }>).sort((a, b) => { const r = (severityRank[a.severity ?? "info"] ?? 3) - (severityRank[b.severity ?? "info"] ?? 3); return r !== 0 ? r : b.created_at.localeCompare(a.created_at); });
+    const allAlerts = (must(alertsRes, "watch_alerts") as Array<{ title: string | null; detail: string | null; severity: string | null; created_at: string; case_id: string | null }>).sort((a, b) => { const r = (severityRank[a.severity ?? "info"] ?? 3) - (severityRank[b.severity ?? "info"] ?? 3); return r !== 0 ? r : b.created_at.localeCompare(a.created_at); });
     const alertCounts = { crit: allAlerts.filter((a) => a.severity === "crit").length, warn: allAlerts.filter((a) => a.severity === "warn").length, info: allAlerts.filter((a) => a.severity === "info").length };
     const topAlerts = allAlerts.slice(0, 12);
 
@@ -195,7 +203,11 @@ Deno.serve(async (req) => {
       } catch { /* optional */ }
     }
 
-    const heading = (t: string) => `<div style="font-size:13px;font-weight:bold;color:#0f2a4a;text-transform:uppercase;letter-spacing:.5px;margin:22px 0 10px;">${esc(t)}</div>`;
+    // R152 · C10: where each section's numbers live in the back office.
+    const site = (settings.get("site_url") || "https://www.nexmoney.co.uk").replace(/\/+$/, "");
+    const adminUrl = (hash: string) => `${site}/admin/#${hash}`;
+    const link = (hash: string, text: string) => `<a href="${esc(adminUrl(hash))}" style="color:#1d4ed8;text-decoration:underline;">${text}</a>`;
+    const heading = (t: string, hash?: string) => `<div style="font-size:13px;font-weight:bold;color:#0f2a4a;text-transform:uppercase;letter-spacing:.5px;margin:22px 0 10px;">${esc(t)}${hash ? ` <a href="${esc(adminUrl(hash))}" style="font-size:12px;font-weight:normal;text-transform:none;letter-spacing:0;color:#1d4ed8;text-decoration:underline;margin-left:6px;">Open &rarr;</a>` : ""}</div>`;   // R152
     const sections: string[] = [];
     {
       let inner: string;
@@ -206,23 +218,23 @@ Deno.serve(async (req) => {
         const tdNum = `style="padding:7px 10px;font-size:13px;color:#111827;border-bottom:1px solid #f3f4f6;text-align:right;"`;
         inner = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr><th ${th}>Adviser</th><th ${thNum}>Submitted</th><th ${thNum}>Completed</th><th ${thNum}>Notes</th><th ${thNum}>Tasks done</th></tr>` + adviserRows.map((r) => `<tr><td ${td}>${esc(r.name)}</td><td ${tdNum}>${r.submitted}</td><td ${tdNum}>${r.completed}</td><td ${tdNum}>${r.notes}</td><td ${tdNum}>${r.tasks}</td></tr>`).join("") + `</table>`;
       } else { inner = `<div style="font-size:13px;color:#6b7280;">A quiet day — no submissions or completions logged.</div>`; }
-      inner += `<div style="font-size:12px;color:#6b7280;margin-top:10px;">New cases: ${newCases} &middot; New leads: ${newLeads} &middot; Leads awaiting first contact: ${leadsStillNew}</div>`;
+      inner += `<div style="font-size:12px;color:#6b7280;margin-top:10px;">New cases: ${newCases} &middot; New leads: ${newLeads} &middot; Leads awaiting first contact: ${leadsStillNew > 0 ? link("today", String(leadsStillNew)) : leadsStillNew}</div>`;   // R152
       sections.push(heading("Yesterday") + inner);
     }
-    if (feesBanked > 0 || outstandingCount > 0) sections.push(heading("Money") + `<div style="font-size:13px;color:#111827;line-height:1.7;">Fees banked yesterday: <strong>${esc(gbp.format(feesBanked))}</strong><br>Fees outstanding: <strong>${outstandingCount}</strong> requested, <strong>${esc(gbp.format(outstandingSum))}</strong> awaiting payment</div>`);
+    if (feesBanked > 0 || outstandingCount > 0) sections.push(heading("Money", "money") + `<div style="font-size:13px;color:#111827;line-height:1.7;">Fees banked yesterday: <strong>${esc(gbp.format(feesBanked))}</strong><br>Fees outstanding: <strong>${outstandingCount}</strong> requested, <strong>${esc(gbp.format(outstandingSum))}</strong> awaiting payment</div>`);
     if (allAlerts.length > 0) {
       const dot: Record<string, string> = { crit: "#c0392b", warn: "#b07d12", info: "#2563eb" };
       const label: Record<string, string> = { crit: "CRIT", warn: "WARN", info: "INFO" };
       const countsLine = [alertCounts.crit ? `${alertCounts.crit} critical` : null, alertCounts.warn ? `${alertCounts.warn} warning${alertCounts.warn === 1 ? "" : "s"}` : null, alertCounts.info ? `${alertCounts.info} info` : null].filter(Boolean).join(" &middot; ");
-      const rows = topAlerts.map((a) => { const c = dot[a.severity ?? "info"] ?? "#2563eb"; const l = label[a.severity ?? "info"] ?? "INFO"; return `<div style="padding:7px 0;border-bottom:1px solid #f3f4f6;font-size:13px;color:#111827;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c};margin-right:8px;"></span><span style="color:${c};font-size:11px;font-weight:bold;margin-right:8px;">${l}</span><strong>${esc(a.title)}</strong>${a.detail ? `<span style="color:#6b7280;"> — ${esc(a.detail)}</span>` : ""}</div>`; }).join("");
-      sections.push(heading("Needs attention") + `<div style="font-size:13px;color:#374151;margin-bottom:8px;">${countsLine}</div>` + rows);
+      const rows = topAlerts.map((a) => { const c = dot[a.severity ?? "info"] ?? "#2563eb"; const l = label[a.severity ?? "info"] ?? "INFO"; return `<div style="padding:7px 0;border-bottom:1px solid #f3f4f6;font-size:13px;color:#111827;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c};margin-right:8px;"></span><span style="color:${c};font-size:11px;font-weight:bold;margin-right:8px;">${l}</span><strong>${link(a.case_id ? `case/${a.case_id}` : "today", esc(a.title))}</strong>${a.detail ? `<span style="color:#6b7280;"> — ${esc(a.detail)}</span>` : ""}</div>`; }).join("");
+      sections.push(heading("Needs attention", "today") + `<div style="font-size:13px;color:#374151;margin-bottom:8px;">${countsLine}</div>` + rows);
     }
     const protectionTotal = Object.values(protection).reduce((a, b) => a + b, 0);
-    if (protectionTotal > 0) sections.push(heading("Protection pipeline") + `<div style="font-size:13px;color:#111827;line-height:1.7;">Not discussed: <strong>${protection.not_discussed}</strong> &middot; Discussed: <strong>${protection.discussed}</strong> &middot; Quoted: <strong>${protection.quoted}</strong> &middot; Taken: <strong>${protection.policy_taken}</strong></div>`);
-    if (horizon.d30 + horizon.d60 + horizon.d90 > 0) sections.push(heading("Rate-end horizon") + `<div style="font-size:13px;color:#111827;line-height:1.7;">Within 30 days: <strong>${horizon.d30}</strong> &middot; 31&ndash;60 days: <strong>${horizon.d60}</strong> &middot; 61&ndash;90 days: <strong>${horizon.d90}</strong></div>`);
+    if (protectionTotal > 0) sections.push(heading("Protection pipeline", "protection") + `<div style="font-size:13px;color:#111827;line-height:1.7;">Not discussed: <strong>${protection.not_discussed}</strong> &middot; Discussed: <strong>${protection.discussed}</strong> &middot; Quoted: <strong>${protection.quoted}</strong> &middot; Taken: <strong>${protection.policy_taken}</strong></div>`);
+    if (horizon.d30 + horizon.d60 + horizon.d90 > 0) sections.push(heading("Rate-end horizon", "retention") + `<div style="font-size:13px;color:#111827;line-height:1.7;">Within 30 days: <strong>${horizon.d30}</strong> &middot; 31&ndash;60 days: <strong>${horizon.d60}</strong> &middot; 61&ndash;90 days: <strong>${horizon.d90}</strong></div>`);
     if (narrative) { const paras = narrative.split(/\n\n+/).map((p) => `<p style="font-size:13px;color:#374151;font-style:italic;line-height:1.6;margin:0 0 10px;">${esc(p)}</p>`).join(""); sections.push(heading("Your assistant's read") + paras); }
 
-    const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:640px;max-width:640px;background:#ffffff;border-radius:8px;overflow:hidden;"><tr><td style="background:#0f2a4a;padding:20px 28px;"><div style="color:#ffffff;font-size:20px;font-weight:bold;">NexMoney</div><div style="color:#b8c4d4;font-size:13px;margin-top:4px;">Owner digest &mdash; ${esc(longDate(yesterday))}</div></td></tr><tr><td style="padding:8px 28px 26px;">${sections.join("")}</td></tr><tr><td style="background:#f9fafb;color:#6b7280;font-size:12px;padding:14px 28px;">This is an automated internal digest from the NexMoney back office. Figures cover the previous working day and current pipeline.</td></tr></table></td></tr></table></body></html>`;
+    const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:640px;max-width:640px;background:#ffffff;border-radius:8px;overflow:hidden;"><tr><td style="background:#0f2a4a;padding:20px 28px;"><div style="color:#ffffff;font-size:20px;font-weight:bold;">NexMoney</div><div style="color:#b8c4d4;font-size:13px;margin-top:4px;">Owner digest &mdash; ${esc(longDate(yesterday))}</div></td></tr><tr><td style="padding:8px 28px 26px;">${sections.join("")}</td></tr><tr><td style="background:#f9fafb;color:#6b7280;font-size:12px;padding:14px 28px;">This is an automated internal digest from the NexMoney back office. Figures cover the previous working day and current pipeline. ${link("today", "Open the back office")}</td></tr></table></td></tr></table></body></html>`;
     const subject = `NexMoney owner digest — ${shortDate(yesterday)}`;
 
     const resendKey = Deno.env.get("RESEND_API_KEY");

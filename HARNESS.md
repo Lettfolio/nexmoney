@@ -317,7 +317,7 @@ advisers; a lost phone = the Owner removes the factor in the Supabase dashboard.
   - **EDGE FUNCTIONS (R86 · V1).** Every edge function that acts for a SIGNED-IN user calls
     `session_ok()` through the caller's own JWT right after resolving the user and refuses with
     `{ error: "second factor required" }` 403 before doing anything: `edge/invite-user-v6.ts`,
-    `send-sms-v5.ts`, `owner-digest-v7.ts` (manual trigger only — the cron-key path never
+    `send-sms-v5.ts`, `owner-digest-v8.ts` (R152 links; manual trigger only — the cron-key path never
     reaches the gate), `outlook-sync-v6.ts`, `assistant-v9.ts`, `parse-offer-v6.ts`,
     `ai-import-v4.ts` — each VERBATIM from its predecessor plus the gate (header "R86 · V1").
     Verify a deploy by reading the function back. The mock gates the same seven names in its
