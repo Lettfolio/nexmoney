@@ -396,7 +396,9 @@ async function ensureServer() {
       await pg.hover('a.btn-outline[href="/faq"]');
       ok("B · index FAQ button hover (hoverStyle mouseover)", /background: rgba\(61, 162, 255, 0\.12\)/.test(await style('a.btn-outline[href="/faq"]')), await style('a.btn-outline[href="/faq"]'));
       await pg.mouse.move(2, 2);
-      ok("B · index FAQ button un-hover (hoverStyle mouseout)", /background: transparent/.test(await style('a.btn-outline[href="/faq"]')));
+      /* R153 — Chromium can deliver mouseout on the next frame; give the handler up to 2 s before reading the style. */
+      await pg.waitForFunction(() => /background: transparent/.test(document.querySelector('a.btn-outline[href="/faq"]').getAttribute("style") || ""), null, { timeout: 2000 }).catch(() => {});
+      ok("B · index FAQ button un-hover (hoverStyle mouseout)", /background: transparent/.test(await style('a.btn-outline[href="/faq"]')), await style('a.btn-outline[href="/faq"]'));
 
       await pg.goto(`${ORIGIN}/calculators.html`, { waitUntil: "load" });
       await pg.fill("#b_income1", "50000");
