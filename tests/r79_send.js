@@ -284,10 +284,12 @@ async function seedPreviewCase(page) {
       const variant = await page.evaluate(async (fx) => {
         const db = window.__mockDb;
         const old = new Date(Date.now() - 20 * 86400000).toISOString();
+        window.__mockServiceRole = true;   // R153: seeded rows may already be sent — only the sender writes those (INSERT guard)
         await db.from("email_queue").insert({
           case_id: fx.caseId, client_id: fx.clientId, email_type: "review_request", to_email: "petra.villers@example.com",
           status: "sent", sent_at: old, created_at: old,
         });
+        window.__mockServiceRole = false;
         await window.loadEmails();
         await new Promise((r) => setTimeout(r, 1200));
         return null;
@@ -308,10 +310,12 @@ async function seedPreviewCase(page) {
       const dc = await page.evaluate(async (arg) => {
         const db = window.__mockDb;
         const old = new Date(Date.now() - 9 * 86400000).toISOString();
+        window.__mockServiceRole = true;   // R153: seeded rows may already be sent — only the sender writes those (INSERT guard)
         await db.from("email_queue").insert({
           case_id: arg.fx.caseId, client_id: arg.fx.clientId, email_type: "docs_request", to_email: "petra.villers@example.com",
           status: "sent", sent_at: old, created_at: old,
         });
+        window.__mockServiceRole = false;
         await window.loadEmails();
         await new Promise((r) => setTimeout(r, 1200));
         const fold = document.querySelector(`#email-list details.em-fold[data-em-preview="${arg.id}"]`);
@@ -352,7 +356,9 @@ async function seedPreviewCase(page) {
           ...mk(25, "failed", { error: "bounce" }),
           ...mk(15, "cancelled"),
         ];
+        window.__mockServiceRole = true;   // R153: seeded rows may already be sent — only the sender writes those (INSERT guard)
         for (let i = 0; i < rows.length; i += 50) await db.from("email_queue").insert(rows.slice(i, i + 50));
+        window.__mockServiceRole = false;
       });
       await goto(page, "emails", 3200);
 
@@ -410,7 +416,9 @@ async function seedPreviewCase(page) {
         for (let i = 0; i < 3; i++) rows.push({ client_id: cls[i].id, email_type: "review_request", to_email: cls[i].email, status: "sent", sent_at: now });
         for (let i = 0; i < 2; i++) rows.push({ client_id: cls[i].id, email_type: "birthday_greeting", to_email: cls[i].email, status: "sent", sent_at: now });
         rows.push({ client_id: cls[3].id, email_type: "welcome", to_email: cls[3].email, status: "sent", sent_at: yesterday });
+        window.__mockServiceRole = true;   // R153: seeded rows may already be sent — only the sender writes those (INSERT guard)
         await db.from("email_queue").insert(rows);
+        window.__mockServiceRole = false;
         await window.loadEmails();
         await new Promise((r) => setTimeout(r, 1200));
       });

@@ -32,7 +32,7 @@ function showRecovery() {
     <h1>Choose a new password</h1>
     <label>New password
       <span class="pw-wrap">
-        <input type="password" id="new-pass" required minlength="8" autocomplete="new-password">
+        <input type="password" id="new-pass" required minlength="12" autocomplete="new-password">
       </span>
     </label>
     <button type="submit" class="btn btn-primary btn-block">Save password</button>

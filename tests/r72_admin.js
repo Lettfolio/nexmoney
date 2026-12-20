@@ -284,7 +284,9 @@ const seedEmails = (page, rows) => page.evaluate(async (rs) => {
       created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
     };
     if (r.body_html !== undefined) row.body_html = r.body_html;
+    window.__mockServiceRole = true;   // R153: seeded rows may already be sent — only the sender writes those (INSERT guard)
     const { data, error } = await db.from("email_queue").insert(row).select("id").single();
+    window.__mockServiceRole = false;
     if (error) throw new Error("email_queue insert: " + error.message);
     out.push(data.id);
   }

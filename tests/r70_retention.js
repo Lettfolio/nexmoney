@@ -134,9 +134,11 @@ async function mkClientCase(page, opts) {
     const { data: cs, error: se } = await db.from("cases").insert(row).select("id").single();
     if (se) throw new Error("case insert: " + se.message);
     if (o.email_row) {
+      window.__mockServiceRole = true;   // R153: a seeded row may already be sent, which only the sender may write
       const { error: qe } = await db.from("email_queue").insert(Object.assign({
         case_id: cs.id, client_id: cl.id, email_type: "rate_end_reminder", to_email: o.email,
       }, o.email_row));
+      window.__mockServiceRole = false;
       if (qe) throw new Error("email_queue insert: " + qe.message);
     }
     if (o.guard) {

@@ -214,6 +214,7 @@ function suggestionsGT(docsList, kind) {
             { case_id: caseId, item: "Photo ID", status: "requested", requested_at: iso(now - 40 * 86400000) },
             { case_id: caseId, item: "Last 3 payslips", status: "requested", requested_at: iso(now - 40 * 86400000) },
           ]);
+          window.__mockServiceRole = true;   // R153: a row already sent is the sender's to write (the INSERT guard)
           for (let i = 0; i < n; i++) {
             const at = iso(now - (30 - i * 7) * 86400000);
             await db.from("email_queue").insert({
@@ -222,6 +223,7 @@ function suggestionsGT(docsList, kind) {
               status: "sent", sent_at: at, scheduled_for: at, created_at: at,
             });
           }
+          window.__mockServiceRole = false;
           if (cancelled) {
             const at = iso(now - 2 * 86400000);
             await db.from("email_queue").insert({

@@ -3941,7 +3941,7 @@ function paintRecoveryCard() {
     <h1>Choose a new password</h1>
     <label>New password
       <span class="pw-wrap">
-        <input type="password" id="new-pass" required minlength="8" autocomplete="new-password">
+        <input type="password" id="new-pass" required minlength="12" autocomplete="new-password">
         <button type="button" class="pw-toggle" data-target="new-pass" aria-label="Show password" title="Show password">&#128065;</button>
       </span>
     </label>
@@ -28011,6 +28011,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r151";   // R89
+window.__nxTag_app = "r153";   // R89
 
 init();

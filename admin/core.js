@@ -357,7 +357,7 @@ async function inChunks(ids, build) {
      every converted site keeps its ORDER clause, and where that order is not unique it gained a
      secondary `.order("id")` (e.g. `.order("last_name")` → `.order("last_name").order("id")`).
    · RE-AWAITING THE SAME BUILDER IS CORRECT in supabase-js v2 (verified against postgrest-js
-     2.110.7, the version index.html pins). `.range(from, to)` does
+     2.110.7, re-checked on 2.120.0 (R153), the version index.html pins). `.range(from, to)` does
      `url.searchParams.set('offset', from)` and `url.searchParams.set('limit', to - from + 1)` —
      `set`, not append, so calling `.range()` again overwrites the previous window (and would
      overwrite an earlier `.limit()` too). PostgrestBuilder is a thenable, not a promise: its
@@ -403,4 +403,4 @@ async function readAll(q, opts) {
 /* R81 · A3 — deploy handshake stamp. Every round that edits ANY of index.html / core.js /
    reports-money.js / app.js bumps the tag IN ALL FOUR PLACES (see nxCheckBuildTags in app.js). */
 // @ts-ignore -- R94 · B4: window.__nxTag_* is the build-tag handshake; Window has no typing for it.
-window.__nxTag_core = "r151";   // R89
+window.__nxTag_core = "r153";   // R89

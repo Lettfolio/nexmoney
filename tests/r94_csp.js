@@ -127,11 +127,11 @@ async function ensureServer() {
     !/unsafe-inline|unsafe-hashes/.test((SITE["script-src"] || []).concat(ADMIN["script-src"] || []).join(" ")), JSON.stringify([SITE["script-src"], ADMIN["script-src"]]));
   // R136: supabase-js is served from this site (admin/vendor), so script-src no longer names jsDelivr at all.
   // The file is the same bytes the R97 · C-2 SRI hash pinned, and the tag still carries that hash.
-  const SUPA_JS = "/admin/vendor/supabase-js-2.110.7.js", SUPA_SRI = "sha384-hazsLVND17GNLVdtV19te6qbFT2YuLgl8SamcF+QR5eIOC+W4dGKrUNMxU1jH1zD";
+  const SUPA_JS = "/admin/vendor/supabase-js-2.120.0.js", SUPA_SRI = "sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV";
   ok("A8d · admin script-src is exactly 'self' + the SheetJS path",
     JSON.stringify(ADMIN["script-src"]) === JSON.stringify(["'self'", "https://cdn.sheetjs.com/xlsx-0.20.2/"]), JSON.stringify(ADMIN["script-src"]));
-  ok("A8d2 · the served supabase-js file is byte-for-byte the pinned 2.110.7 build",
-    "sha384-" + crypto.createHash("sha384").update(fs.readFileSync(path.join(REPO, "admin/vendor/supabase-js-2.110.7.js"))).digest("base64") === SUPA_SRI);
+  ok("A8d2 · the served supabase-js file is byte-for-byte the pinned 2.120.0 build",
+    "sha384-" + crypto.createHash("sha384").update(fs.readFileSync(path.join(REPO, "admin/vendor/supabase-js-2.120.0.js"))).digest("base64") === SUPA_SRI);
   for (const f of ["admin/index.html", "admin/introducer.html"]) {
     const tags = [...read(f).matchAll(/<script\b[^>]*\bsrc="[^"]*supabase[^"]*"[^>]*>/g)].map((m) => m[0]);
     ok(`A8e · ${f}: its one supabase-js tag is the self-hosted file and carries SRI; no script from another host`,
@@ -396,7 +396,10 @@ async function ensureServer() {
       await pg.hover('a.btn-outline[href="/faq"]');
       ok("B · index FAQ button hover (hoverStyle mouseover)", /background: rgba\(61, 162, 255, 0\.12\)/.test(await style('a.btn-outline[href="/faq"]')), await style('a.btn-outline[href="/faq"]'));
       await pg.mouse.move(2, 2);
-      ok("B · index FAQ button un-hover (hoverStyle mouseout)", /background: transparent/.test(await style('a.btn-outline[href="/faq"]')));
+      /* R153 — Chromium 1.65's build serialises an inline `background: transparent` as `background: none`; both mean
+         no background. Also allow a frame for mouseout before reading the style. */
+      await pg.waitForFunction(() => /background: (transparent|none)\b/.test(document.querySelector('a.btn-outline[href="/faq"]').getAttribute("style") || ""), null, { timeout: 2000 }).catch(() => {});
+      ok("B · index FAQ button un-hover (hoverStyle mouseout)", /background: (transparent|none)\b/.test(await style('a.btn-outline[href="/faq"]')), await style('a.btn-outline[href="/faq"]'));
 
       await pg.goto(`${ORIGIN}/calculators.html`, { waitUntil: "load" });
       await pg.fill("#b_income1", "50000");

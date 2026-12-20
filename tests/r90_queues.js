@@ -263,11 +263,13 @@ const count = (s, needle) => s.split(needle).length - 1;
     await page.evaluate(() => { emailStatusFilter = "failed"; smsStatusFilter = "failed"; return loadEmails(); });
     await wait(page, 1800);
     const ra = await page.evaluate(() => {
+      // R153: newer Chromium (Playwright 1.6x) reports flex-end inside a flex row as "flow-end"; both mean right-aligned here.
+      const jcOf = (el) => getComputedStyle(el).justifyContent.replace(/^flow-end$/, "flex-end");
       const btn = (p) => [...document.querySelectorAll(`#${p}-list .row-item > button`)].find((b) => /^Retry all failed/.test(b.textContent));
       const e = btn("email"), m = btn("sms");
       return {
-        email: e && { act: e.getAttribute("data-act"), args: e.getAttribute("data-args"), jc: getComputedStyle(e.parentElement).justifyContent, cls: e.parentElement.className, style: e.parentElement.getAttribute("style") },
-        sms: m && { act: m.getAttribute("data-act"), args: m.getAttribute("data-args"), jc: getComputedStyle(m.parentElement).justifyContent, cls: m.parentElement.className, style: m.parentElement.getAttribute("style") },
+        email: e && { act: e.getAttribute("data-act"), args: e.getAttribute("data-args"), jc: jcOf(e.parentElement), cls: e.parentElement.className, style: e.parentElement.getAttribute("style") },
+        sms: m && { act: m.getAttribute("data-act"), args: m.getAttribute("data-args"), jc: jcOf(m.parentElement), cls: m.parentElement.className, style: m.parentElement.getAttribute("style") },
       };
     });
     eq("B8 · both Failed views offer Retry-all, right-aligned by the utility class (no inline style)",

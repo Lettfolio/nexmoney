@@ -180,7 +180,9 @@ async function rowsOf(page, sel) {
 
       // One of each of the seven DB-backed sources, all on caseA, all in the past.
       const note = await insertRow(page, "case_notes", { case_id: caseA, body: "Discussed remortgage options", created_at: isoDaysAgo(6), created_by: "p2" });
+      await page.evaluate(() => { window.__mockServiceRole = true; });   /* R153 — only the sender writes a sent row */
       await insertRow(page, "email_queue", { case_id: caseA, client_id: clientId, email_type: "welcome", to_email: "x@example.com", subject: "Welcome", status: "sent", sent_at: isoDaysAgo(5) });
+      await page.evaluate(() => { window.__mockServiceRole = false; });
       await insertRow(page, "sms_queue", { case_id: caseA, client_id: clientId, sms_type: "appointment_reminder", to_phone: "07700900000", status: "sent", sent_at: isoDaysAgo(4) });
       const apptA = await insertRow(page, "appointments", { case_id: caseA, client_id: clientId, title: "Fact find call", starts_at: isoDaysAgo(3), staff_id: "p2" });
       await insertRow(page, "fact_finds", { case_id: caseA, client_id: clientId, status: "submitted", submitted_at: isoDaysAgo(2), created_at: isoDaysAgo(9) });
