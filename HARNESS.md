@@ -171,7 +171,7 @@ node tests/r90_queues.js
 **R91 · 1.** `.github/workflows/battery.yml` runs on every push to main, every PR and by hand (workflow_dispatch);
 a newer push to the same ref cancels the running one. Job `build-check` (`npm ci`, `node build.js --hash`,
 `node db/check-schema-drift.js`, ~30 s) gates eight `suites` shards (R135; `fail-fast: false`, dealt by duration from `tests/battery-weights.tsv`; four `battery (n)` jobs then report their combined result under the names the ruleset requires) in
-`mcr.microsoft.com/playwright:v1.56.0-noble` as root, the checkout symlinked to `/root/nx` because every suite
+`mcr.microsoft.com/playwright:v1.65.2-noble` (pinned by digest since R153) as root, the checkout symlinked to `/root/nx` because every suite
 hard-codes `REPO=/root/nx` / `PORT=8099`. Each shard is `bash tests/run-battery.sh <n> 8`: smoke.js, then a
 server on 8099 BEFORE any suite, then its share of `tests/*.js` under `timeout 900`, one line per suite
 (`name rc=N Ns :: <last passed/failed line>`), the failing suites' last 40 lines at the end, non-zero if any rc≠0.
@@ -1850,7 +1850,7 @@ session needs to know:
     `READ_PAGE` (1,000) up to `opts.cap` (default `OWNER_ROW_CAP`), returning `{data, error, count}`.
     Every paged read needs a UNIQUE order — add `.order("id")` after a non-unique sort (`last_name`,
     `updated_at`…); `v_alerts` has no id, so it sorts by `case_id` (one row per case in prod).
-    Never pass `.single()` / `.maybeSingle()` / `head:true` builders. postgrest-js 2.110.7 lets one
+    Never pass `.single()` / `.maybeSingle()` / `head:true` builders. postgrest-js 2.110.7 (re-checked on 2.120.0, R153) lets one
     builder be re-awaited after re-setting `.range()` (`set`, not append), which is what readAll does.
   - **`MOCK_MAX_ROWS = 1000`** in `mock-supabase.js` `_runSelect`: `.limit(n)` → `min(n, 1000)`,
     `.range(a,b)` clamped to 1,000 from `a`, no limit → first 1,000, `count:'exact'` stays the true

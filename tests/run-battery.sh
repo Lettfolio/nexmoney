@@ -39,6 +39,7 @@ if ! node smoke.js > "$LOGDIR/smoke.out" 2>&1; then
   echo "smoke.js FAILED"; tail -40 "$LOGDIR/smoke.out"; exit 1
 fi
 tail -1 "$LOGDIR/smoke.out"
+SHARD_DAY=$(date -u +%F)   # R153: see the midnight note in the loop
 
 # Start the server BEFORE the battery (HARNESS: a suite's self-spawned server racing another is the known flake).
 SERVER_PID=""
@@ -68,6 +69,16 @@ for f in $(shard_suites); do
   n=$(basename "$f" .js)
   s=$(date +%s)
   if timeout 900 node "$f" > "$LOGDIR/$n.out" 2>&1; then rc=0; else rc=$?; fi
+  # R153: the mock's data is built from "now" (smoke.js bakes mock.html at the start of the shard), so a shard
+  # that runs across midnight UTC mixes two different todays: the known 23:00–00:00 flake (HARNESS "re-run
+  # first"). Only when the UTC day has changed since the shard began: rebuild mock.html on the new day and run a
+  # failing suite once more, saying so in the log. Within one day a failing suite is never re-run.
+  if [ "$rc" -ne 0 ] && [ "$(date -u +%F)" != "$SHARD_DAY" ]; then
+    echo "$n failed after midnight UTC (shard began $SHARD_DAY) — rebuilding mock.html and running it once more" | tee -a "$LOGDIR/battery.log"
+    SHARD_DAY=$(date -u +%F); node smoke.js > "$LOGDIR/smoke.midnight.out" 2>&1
+    mv "$LOGDIR/$n.out" "$LOGDIR/$n.midnight.out"
+    if timeout 900 node "$f" > "$LOGDIR/$n.out" 2>&1; then rc=0; else rc=$?; fi
+  fi
   e=$(date +%s)
   sum=$(grep -E "checks|failures|passed" "$LOGDIR/$n.out" | tail -1)
   line="$n rc=$rc $((e - s))s :: $sum"

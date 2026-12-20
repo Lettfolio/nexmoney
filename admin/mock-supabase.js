@@ -563,6 +563,11 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
       });
       if (eqBad) return pgError("email_queue: only the sender may mark a row as sent, or change or delete a sent row", "42501");
     }
+    /* R153 — the same trigger now fires BEFORE INSERT: a signed-in caller cannot write a row already sent/sending. */
+    if (table === "email_queue" && op === "insert" && window.__mockServiceRole !== true) {
+      var eqIns = [].concat(payload || []).some(function (r) { return r && (r.status === "sent" || r.status === "sending" || r.sent_at != null); });
+      if (eqIns) return pgError("email_queue: only the sender may mark a row as sent", "42501");
+    }
     /* R66 · M6a — referrals_kind_chk, the widened five. */
     if (table === "referrals" && op !== "delete" && payload && payload.kind != null
         && REFERRAL_KINDS.indexOf(payload.kind) === -1) {

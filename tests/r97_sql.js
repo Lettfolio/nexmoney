@@ -63,13 +63,14 @@ const run = (page, fn, arg) => page.evaluate(async ({ src, arg }) => {
   return r && r.error ? r.error.code : "ok";
 }, { src: fn.toString(), arg });
 
-/* Fresh email_queue rows for this test, inserted as the persona (insert is not guarded). */
+/* Fresh email_queue rows for this test, inserted as the persona; the sent one as the sender (R153 guards INSERT). */
 const seedQueue = (page) => page.evaluate(async () => {
   const db = window.__mockDb;
   const { data: cl } = await db.from("clients").select("id,email").limit(1).single();
   const mk = async (status, extra) => (await db.from("email_queue").insert(Object.assign({ client_id: cl.id, email_type: "custom", to_email: cl.email, subject: "R97", status }, extra || {})).select("id").single()).data.id;
   return { queued: await mk("queued"), cancelled: await mk("cancelled"), failed: await mk("failed"),
-    sent: await mk("sent", { sent_at: new Date(Date.now() - 3 * 86400000).toISOString() }), queued2: await mk("queued") };
+    sent: await (async () => { window.__mockServiceRole = true; try { return await mk("sent", { sent_at: new Date(Date.now() - 3 * 86400000).toISOString() }); } finally { window.__mockServiceRole = false; } })(),   // R153: only the sender writes a sent row
+    queued2: await mk("queued") };
 });
 const row = (page, id) => page.evaluate((id) => { const r = window.__mock.db.email_queue.find((e) => e.id === id); return r ? { status: r.status, sent_at: r.sent_at } : null; }, id);
 
@@ -93,6 +94,10 @@ const row = (page, id) => page.evaluate((id) => { const r = window.__mock.db.ema
       eq(`§A5 · ${persona}: re-queueing a sent row is refused`, await run(page, (db, id) => db.from("email_queue").update({ status: "queued" }).eq("id", id), q.sent), "42501");
       eq(`§A6 · ${persona}: deleting a sent row is refused`, await run(page, (db, id) => db.from("email_queue").delete().eq("id", id), q.sent), "42501");
       eq(`§A7 · ${persona}: …and the sent row is untouched`, await row(page, q.sent), sentBefore);
+      // R153 — the INSERT branch of the same trigger.
+      eq(`§A7b · ${persona}: inserting a row already marked sent is refused`, await run(page, (db) => db.from("clients").select("id,email").limit(1).single().then(({ data: c }) => db.from("email_queue").insert({ client_id: c.id, email_type: "custom", to_email: c.email, subject: "R153", status: "sent", sent_at: new Date().toISOString() }))), "42501");
+      eq(`§A7c · ${persona}: …and so is one marked sending`, await run(page, (db) => db.from("clients").select("id,email").limit(1).single().then(({ data: c }) => db.from("email_queue").insert({ client_id: c.id, email_type: "custom", to_email: c.email, subject: "R153", status: "sending" }))), "42501");
+      eq(`§A7d · ${persona}: a plain queued insert still works`, await run(page, (db) => db.from("clients").select("id,email").limit(1).single().then(({ data: c }) => db.from("email_queue").insert({ client_id: c.id, email_type: "custom", to_email: c.email, subject: "R153" }))), "ok");
       eq(`§A8 · ${persona}: the queued row is still queued`, (await row(page, q.queued)).status, "queued");
       eq(`§A9 · ${persona}: cancel a queued row → ok`, await run(page, (db, id) => db.from("email_queue").update({ status: "cancelled" }).eq("id", id).eq("status", "queued"), q.queued), "ok");
       eq(`§A10 · ${persona}: requeue a failed row → ok`, await run(page, (db, id) => db.from("email_queue").update({ status: "queued", error: null }).eq("id", id), q.failed), "ok");

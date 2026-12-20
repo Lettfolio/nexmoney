@@ -47,6 +47,12 @@ const pick = (p, where) => p.evaluate(async (w) => { const { data } = await wind
   ok("A8 · Escape in the middle of a box saves it and closes — no discard question", !(await isOpen(p)) && (await overlay(p)) === "" && (await row(p, id)).lender === "Zed Bank", JSON.stringify({ open: await isOpen(p), lender: (await row(p, id)).lender }));
 
   console.log("B · the checks Save used to make");
+  /* R153: on the CI runner this openCase twice died with "execution context was destroyed" (8 and 9 Dec), never
+     locally. Let A8's close finish first: its Back has landed and the case hash is gone. If the page does navigate
+     away, say where to, so the next failure names its cause. */
+  await p.waitForFunction(() => !/^#case\//.test(location.hash) && document.getElementById("modal-backdrop").classList.contains("hidden"), null, { timeout: 10000 }).catch(() => {});
+  await p.waitForTimeout(500);
+  p.on("framenavigated", (f) => { if (f === p.mainFrame() && !/mock\.html/.test(f.url())) console.log("  ! the page left the app for " + f.url()); });
   await p.evaluate((i) => window.openCase(i), id); await p.waitForTimeout(1500);
   ok("B1 · the record reopens on the tab you were on", await vis(p, '#case-form select[name="stage"]'));
   await p.evaluate(async (i) => { await window.__mockDb.from("cases").update({ protection_status: "not_discussed", protection_commission: null }).eq("id", i); }, id);
