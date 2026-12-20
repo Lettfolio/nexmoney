@@ -1,4 +1,5 @@
--- R153: email_queue — a signed-in caller cannot INSERT a row that is already sent or sending.
+-- R153: email_queue — a signed-in caller cannot INSERT a row that is already sent or sending, nor stamp a
+-- sent_at on an unsent row by UPDATE (clearing it to null when re-queueing is still allowed).
 -- R97 (S-4) guarded UPDATE and DELETE; INSERT was left open (R97 carried item "email_queue INSERT straight to
 -- `sent` unguarded"), so a staff session could write a row that reads as an email the firm sent when it never
 -- went. Every insert the app and the database functions make today leaves status and sent_at to their defaults
@@ -9,11 +10,15 @@
 create or replace function public.guard_email_queue_status() returns trigger
 language plpgsql security definer set search_path to 'public' as $$
 begin
-  -- R97 · sql-3: only the sender (service role, auth.uid() is null) may mark a row sent/sending or remove a row that is not queued/failed.
+  -- R97 · sql-3: only the sender (service role, auth.uid() is null) may mark a row sent/sending or remove a row that is not queued/failed/cancelled.
   if auth.uid() is not null then
     -- R153: …or insert one that is already sent/sending, or carries a sent_at.
     if tg_op = 'INSERT' and (new.status in ('sent','sending') or new.sent_at is not null) then
-      raise exception 'email_queue: only the sender may mark a row as %', coalesce(new.status::text, 'sent') using errcode = '42501';
+      raise exception 'email_queue: only the sender may insert a row that is sent, sending or has a sent time' using errcode = '42501';
+    end if;
+    -- R153: …or stamp a sent_at on a row the sender has not sent (status unchanged would still read as sent).
+    if tg_op = 'UPDATE' and new.sent_at is not null and new.sent_at is distinct from old.sent_at then
+      raise exception 'email_queue: only the sender may set sent_at' using errcode = '42501';
     end if;
     if tg_op = 'UPDATE' and new.status in ('sent','sending') and new.status is distinct from old.status then
       raise exception 'email_queue: only the sender may mark a row as %', new.status using errcode = '42501';

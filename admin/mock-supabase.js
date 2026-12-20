@@ -559,6 +559,7 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
         var st = Object.prototype.hasOwnProperty.call(p, "status") ? p.status : t.status;
         var sa = Object.prototype.hasOwnProperty.call(p, "sent_at") ? p.sent_at : t.sent_at;
         if ((st === "sent" || st === "sending") && st !== t.status) return true;
+        if (sa != null && sa !== (t.sent_at || null)) return true;   /* R153 — only the sender stamps sent_at */
         return t.status === "sent" && (st !== t.status || (sa || null) !== (t.sent_at || null));
       });
       if (eqBad) return pgError("email_queue: only the sender may mark a row as sent, or change or delete a sent row", "42501");
@@ -566,7 +567,7 @@ if (!/[?&]scope=default\b/.test(location.search)) window.__NEX_TODAY_SCOPE = "al
     /* R153 — the same trigger now fires BEFORE INSERT: a signed-in caller cannot write a row already sent/sending. */
     if (table === "email_queue" && op === "insert" && window.__mockServiceRole !== true) {
       var eqIns = [].concat(payload || []).some(function (r) { return r && (r.status === "sent" || r.status === "sending" || r.sent_at != null); });
-      if (eqIns) return pgError("email_queue: only the sender may mark a row as sent", "42501");
+      if (eqIns) return pgError("email_queue: only the sender may insert a row that is sent, sending or has a sent time", "42501");
     }
     /* R66 · M6a — referrals_kind_chk, the widened five. */
     if (table === "referrals" && op !== "delete" && payload && payload.kind != null
