@@ -12,7 +12,7 @@ Daniel, 20 Dec: "do not switch on the emails at the moment, do everything else r
 ## In this PR
 - **Supabase client 2.110.7 → 2.120.0**: `admin/vendor/supabase-js-2.120.0.js` is the npm package's `dist/umd/supabase.js` byte for byte; SRI updated in index.html, introducer.html and r94_csp A8d2. `.range()` still `set`s offset/limit (readAll's re-await pager holds).
 - **CI browser Playwright 1.56 → 1.65.2**, image pinned by digest (R97 carried item). r90_queues B8 accepts Chromium's newer `flow-end` spelling of `flex-end`.
-- **eslint 10.16, globals 17.15, marked 18.4** (supersedes Dependabot PR #13); `npm audit fix` clears cross-spawn and minimatch. Left: xlsx 0.18.5 (tests only; the npm copy has no fix — swap to the SheetJS CDN tarball needs cdn.sheetjs.com allowed in the sandbox).
+- **eslint 10.16, globals 17.15, marked 18.4** (supersedes Dependabot PR #13); `npm audit fix` clears cross-spawn and minimatch. The tests' xlsx 0.18.5 (npm, never patched) → 0.20.3 from cdn.sheetjs.com, lockfile pinned by sha512 (computed from the tarball in Daniel's browser; the sandbox cannot reach that host, so xlsx-using suites were verified in CI only).
 - **email_queue INSERT guard** (`20261220120000_r153_email_queue_insert_guard.sql`, R97 carried item): a signed-in caller cannot insert a row already `sent`/`sending` or with `sent_at`. Mock mirrors it; r97_sql §A7b–d.
 - **Battery flakes**: `run-battery.sh` re-runs a failing suite once, after rebuilding mock.html, only when the UTC day has changed since the shard began (the 23:00–00:00 class, 7 Dec r41/r117). r110_autosave waits for A8's close to land before B and logs any navigation away from the app (8 and 9 Dec CI-only crash; not reproduced locally even at 6× CPU throttle).
 - Build tag r153 (eight places).
