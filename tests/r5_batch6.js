@@ -245,9 +245,9 @@ const shiftMv = (mv, n) => {
          written as a literal "JUN", which was only true in the month the assertion
          was authored. The header names the PREVIOUS month, so derive it from
          fx.prevMv like every other month string in this file. */
-      const prevAbbr = shortMonth(fx.prevMv).toUpperCase();
+      const prevAbbr = shortMonth(fx.prevMv);   // R154: headings render in sentence case
       ok("S8 · the adviser table gains a previous-month column pair",
-        advTable.includes(`COMPLETED (${prevAbbr})`) && advTable.includes(`COMPLETED £ (${prevAbbr})`), JSON.stringify({ prevAbbr, head: advTable.slice(0, 200) }));
+        advTable.includes(`Completed (${prevAbbr})`) && advTable.includes(`Completed £ (${prevAbbr})`), JSON.stringify({ prevAbbr, head: advTable.slice(0, 200) }));
       const prevRow = await page.evaluate(() => {
         const rows = [...document.querySelectorAll("#month-advisers table tr")].slice(1);
         return rows.map((r) => [...r.children].map((td) => td.textContent.trim()));
@@ -685,7 +685,7 @@ const shiftMv = (mv, n) => {
         kpis: (document.querySelector("#month-kpis") || {}).innerText || "",
         losses: (document.querySelector("#report-losses") || {}).innerText || "",
       }));
-      ok("guard · the month card still renders", rendered.kpis.includes("APPLICATIONS SUBMITTED"), JSON.stringify(rendered.kpis.slice(0, 80)));
+      ok("guard · the month card still renders", rendered.kpis.includes("Applications submitted"), JSON.stringify(rendered.kpis.slice(0, 80)));
       ok("guard · (R90 · A) the losses panel keeps its recorded reasons with m2 flipped OFF", /Used another broker|Went direct/.test(rendered.losses), JSON.stringify(rendered.losses.slice(0, 160)));
       eq("guard · no console errors", page.__err || [], []);
       await page.evaluate(() => window.__mock.setMigrations({ m2: true }));

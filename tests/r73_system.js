@@ -623,7 +623,7 @@ const ALL_PAGES = ["dashboard", "pipeline", "diary", "clients", "protection", "r
           .map((h) => ({ t: (h.textContent || "").trim().slice(0, 30), fs: getComputedStyle(h).fontSize, tt: getComputedStyle(h).textTransform }));
       });
       ok("D2 · a bare h3 nested inside a panel takes the panel-heading look, not the browser default",
-        nested.length === 0 || nested.every((n) => n.fs === "12px" && n.tt === "uppercase"), JSON.stringify(nested));
+        nested.length === 0 || nested.every((n) => n.fs === "14px" && n.tt === "none"), JSON.stringify(nested));
 
       /* D3 — .num. The cells declare it; the header is derived from the column,
          so the two can never disagree. Asserted on Reports, whose eleven tables
