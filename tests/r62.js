@@ -141,12 +141,12 @@ async function ensureServer() {
       summaries: secs.map((d) => d.querySelector("summary")?.textContent.trim().slice(0, 30)),
       styled: secs.length > 0 && secs.every((d) => {
         const s = getComputedStyle(d.querySelector("summary"));
-        return s.textTransform === "uppercase" && s.borderLeftWidth !== "0px";
+        return !/rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/.test(s.backgroundColor) && Number(s.fontWeight) >= 700;   // R154: a filled band; was capitals + a left border
       }),
     };
   });
   ok("C1 · the settings form renders its three tab sections", c.n === 3, JSON.stringify(c.panels));
-  ok("C2 · the remaining section fold wears the contrast band (uppercase + left border)", c.styled, JSON.stringify(c));
+  ok("C2 · the remaining section fold wears the contrast band (filled, bold)", c.styled, JSON.stringify(c));
 
   const realErrors = errors.filter((e) => !/ERR_TUNNEL|Failed to fetch|sheetjs/i.test(e));
   ok("no page errors", realErrors.length === 0, realErrors.join(" | ").slice(0, 300));
