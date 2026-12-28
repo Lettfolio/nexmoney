@@ -181,6 +181,11 @@
       "statusCode": 301
     },
     {
+      "source": "/london",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
       "source": "/sitemap",
       "destination": "/",
       "statusCode": 301
