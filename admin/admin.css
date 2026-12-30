@@ -1233,7 +1233,7 @@ select.task-reassign { width: auto; padding: 3px 6px; font-size: 12px; }
 /* The one-time date-locale note: quiet and small by design (muted text, thin border, no amber — it is information, not a fault). */
 .locale-note {
   display: flex; align-items: center; gap: 10px; justify-content: space-between;
-  margin: 0 0 10px; padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  margin: 0 0 8px; padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--white); color: var(--muted); font-size: 13px;
 }
 /* In-case task due-date preset chips (QW10). */
@@ -2159,7 +2159,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .care-note-wrap .care-why { font-size: 13px; color: var(--muted); line-height: 1.5; }
 /* M-42/M-43 — the Today-page notice strip. */
 #dash-notices { display: flex; flex-direction: column; gap: 8px; }
-#dash-notices:not(:empty) { margin-bottom: 8px; } #dash-notices:empty { display: none; }
+#dash-notices:not(:empty):has(~ #whatsnew-band:not(.hidden)) { margin-bottom: 8px; } #dash-notices:empty { display: none; }
 .dash-notice {
   font-size: 13px; padding: 9px 14px; border-radius: 8px; margin: 0;
   background: var(--light); color: var(--muted); border: 1px solid #dbe3ec;
@@ -3444,7 +3444,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .settings-dirty-bar { padding: 10px 12px; }
   .settings-dirty-bar .btn { min-height: 44px; }
   .drop-zone { padding: 22px 12px 14px; }
-  #imp-review-table .stick-col, #pipe-table .stick-col { left: 40px; }
+  #imp-review-table .stick-col, #pipe-table .stick-col { left: 40px; } #imp-review-table .bulk-col { min-width: 40px; }
   .pipe-table-head { gap: 8px; }
   .pipe-table-head-r .btn { min-height: 44px; }
   /* R88 · D — case panel folds and the task box on a phone. */

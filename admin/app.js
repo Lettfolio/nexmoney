@@ -23569,7 +23569,8 @@ async function runSms(silent) {
 async function smsFlushOk() {
   try {
     const { data, error } = await db.from("sms_queue").select("id,client_id").eq("status", "queued");
-    if (error || !data || !data.length) return true;
+    if (error) throw error;
+    if (!data || !data.length) return true;
     // R155: a text cannot be taken back, so the send asks once, as the email button beside it does. The
     // suppression question below is that one question when it applies; the seam keeps the old, silent send.
     const ask = () => ROW_ONE() ? askConfirm(`Send ${data.length} text${data.length === 1 ? "" : "s"} now?`, "Send") : true;
@@ -23585,7 +23586,7 @@ async function smsFlushOk() {
       + `${names.length ? ` (${names.join(", ")})` : ""}.\n\n`
       + `Those rows were queued before the suppression, so sending now WILL deliver them. `
       + `Cancel the individual rows in the list below instead if that is not what you want.\n\nSend the queue anyway?`));
-  } catch (e) { return true; }
+  } catch (e) { return ROW_ONE() ? askConfirm("Send the waiting texts now?", "Send") : true; }   // the queue could not be read: ask without the number
 }
 $("#run-sms-btn").addEventListener("click", async () => { if (await smsFlushOk()) runSms(false); });
 /* R5-1 (critical): sending is no longer a side effect. process-emails v8 accepts `{queue_ids:[…]}`: given ids
@@ -25308,7 +25309,7 @@ async function loadDataHealth() {
     /* H3, not H4: the page's own heading is the H2 in .page-head, and r73_system §A15 holds the app to never
        skipping a heading level. The panels below this wall are H3s too, which is right… */
     return `<h3 class="dh-band-h" data-band="${band}" title="${esc(why)}">${esc(title)}</h3>`
-      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`).replace(" ▾</div>", "&nbsp;▾</div>")).join("");   // R155: the ▾ stays on its last word's line
+      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`).replace(" ▾</div>", ROW_ONE() ? "&nbsp;▾</div>" : " ▾</div>")).join("");   // R155: the ▾ stays on its last word's line
   }).join("")
     + (dhCleanN ? `<div class="kpi dh-clean-toggle" id="dh-clean-toggle" role="button" tabindex="0" aria-expanded="false" data-n="${dhCleanN}" title="${dhCleanN} data-quality check${dhCleanN === 1 ? " has" : "s have"} nothing to fix, so ${dhCleanN === 1 ? "its tile is" : "their tiles are"} folded away. Click to show ${dhCleanN === 1 ? "it" : "them"} — the counts are unchanged, and the informational lists (documents, shared addresses, vulnerable, suppressed) are never folded."><div class="lbl" id="dh-clean-toggle-lbl">✓ ${dhCleanN} check${dhCleanN === 1 ? "" : "s"} clean ▸</div></div>` : "");
 
