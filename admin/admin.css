@@ -3329,7 +3329,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   .cs-sticky-actions .cs-top-actions { display: contents; }
   .cs-sticky-actions #cs-stage-select { max-width: none; width: 100%; min-height: 44px; }   /* R143 · F1: the picker lives in the Actions menu, under its heading */
   .cs-sticky-actions #cs-logcall-btn { order: 2; }
-  .cs-sticky-actions .ret-tome { order: 2; }
+  .cs-sticky-actions .ret-tome { order: 99; align-self: center; }
   .cs-sticky-actions .action-bar { order: 3; }
   .cs-sticky-actions #cs-advance-btn { order: 4; }
   .cs-sticky-actions #cs-retention-btn { order: 5; }
