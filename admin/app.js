@@ -730,12 +730,22 @@ function escCloseMenu() {
   return true;
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && escCloseMenu()) { e.preventDefault(); e.stopImmediatePropagation(); } });
-// R143 · F6: toggle does not bubble (capture). An opened ⋯ menu scrolls clear of the phone bar (scroll-margin in admin.css).
+/* R155 · A1: the ⋯ menu hangs from its button (it was laid out in the row, which moved the button and put another
+   verb under the pointer: a second press accepted a lead). It opens upwards when there is no room below, clear of
+   the phone bar (R143 · F6), and slides in from the left edge. toggle does not bubble, hence capture. */
+function rowMenuPlace(d) {
+  const body = d.querySelector(":scope > .row-more-body, :scope > .snooze-menu-items"), sum = d.querySelector(":scope > summary");
+  if (!body || !sum) return;
+  body.classList.remove("up"); body.style.right = "";
+  const bar = $("#phone-bar"), head = document.querySelector(".sidebar"), hr = head && head.getBoundingClientRect();
+  const floor = bar && bar.checkVisibility() ? bar.getBoundingClientRect().top : innerHeight, roof = hr && hr.width > innerWidth / 2 ? Math.max(0, hr.bottom) : 0;
+  const r = body.getBoundingClientRect();
+  if (r.bottom > floor - 4) { if (sum.getBoundingClientRect().top - r.height - 4 > roof) body.classList.add("up"); else body.scrollIntoView({ block: "nearest" }); }
+  if (r.left < 8) body.style.right = `${Math.floor(r.left - 8)}px`;
+}
 document.addEventListener("toggle", (e) => {
   const d = /** @type {any} */ (e.target);
-  if (!d || !d.matches || !d.matches("details.row-one") || !d.open) return;
-  const body = d.querySelector(".row-more-body");
-  if (body && body.scrollIntoView) body.scrollIntoView({ block: "nearest" });
+  if (d && d.matches && d.open && d.matches("details.row-one, details.row-one details.snooze-menu")) rowMenuPlace(d);
 }, true);
 function selectAllHtml(o) {
   o = o || {};
@@ -1271,10 +1281,10 @@ function leadRoutingHtml(leadId) {
   /* R63 · M1: the note beside the select describes WHY that name is pre-picked, so on Mine it has to say the
      new reason rather than a "lightest load" claim that is no longer what happened. */
   const meDefault = leadDefaultsToMe();
-  const noteFor = meDefault ? (ME && ME.id) : rr;
+  const noteFor = meDefault ? (ME && ME.id) : rr, sayNote = !!noteFor && (meDefault || !ROW_ONE());   // R155 · O9: the option already reads "· lightest load"; said twice it cut the row's warning short
   const noteTxt = meDefault ? "(defaulted to you — this is your feed)" : "(lightest load)";
   return `<select class="lead-adviser u-w-auto" data-lead="${esc(leadId || "")}" data-rr="${esc(noteFor || "")}" aria-label="Assign this lead to" title="${esc(leadLoadTitle(rr))}">${leadAdviserOptionsHtml()}</select>`
-    + (noteFor ? `<span class="lead-rr${meDefault ? " lead-rr-me" : ""}${sel === noteFor ? "" : " hidden"}" data-rr-for="${esc(leadId || "")}" data-rr="${esc(noteFor)}" title="${esc(leadLoadTitle(rr))}">${noteTxt}</span>` : "");
+    + (sayNote ? `<span class="lead-rr${meDefault ? " lead-rr-me" : ""}${sel === noteFor ? "" : " hidden"}" data-rr-for="${esc(leadId || "")}" data-rr="${esc(noteFor)}" title="${esc(leadLoadTitle(rr))}">${noteTxt}</span>` : "");
 }
 /* R12a · K-1/K-2: ONE LEAD, ONE ANSWER TO "WHO IS THIS GOING TO?" (R41 · F1 — HISTORICAL from here down: the
    drawer this describes has been removed, so a lead now has exactly ONE select on screen. */
@@ -4567,7 +4577,7 @@ function helpGlossaryHtml() {
     <h3 id="help-keys-h">Keyboard shortcuts</h3>
     <dl class="glossary-list" id="help-keys">
       ${row("/  or  Ctrl + K", "Search clients, cases and leads, or run a command.")}
-      ${row("g then t · p · d · c · r", "Go to Today, Pipeline, Diary, Clients, Retention. Also <strong>g v</strong> for Vault and <strong>g s</strong> for Settings.")}
+      ${row("g then t · p · d · c · r", "Go to Today, Pipeline, Diary, Clients, Retention. Also <strong>g v</strong> for Vault, " + (document.querySelector('#topnav button[data-page="operations"]:not(.hidden)') ? "<strong>g o</strong> for Operations " : "") + "and <strong>g s</strong> for Settings.")}
       ${row("n", "New case.")}
       ${row("?", "Open this panel.")}
       ${row("Esc", "Close the panel in front.")}
@@ -4592,6 +4602,9 @@ function openHelpPanel() {
        retaking is a request to SEE it again… */
     if (retakeBtn) retakeBtn.onclick = () => { finish(null); runFirstRunTour({ force: true }); };
   });
+  // R155 · A10: the first button is "Retake the tour" at the foot, so Help opened scrolled to its end.
+  const h = $("#overlay-modal h3"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  const bd = $("#overlay-backdrop"); if (bd) bd.scrollTop = 0;
 }
 (() => {
   const btn = $("#help-btn");
@@ -5021,7 +5034,7 @@ function tuckReports() {
 /* R129 · A (Daniel's "proceed", 22 Nov 2026): on a phone a row's Call and Text sat on a line of their own above
    the row's buttons. Where the row has a button line they join it as two icon buttons — one action line a row. */
 function phoneRows() {
-  if (window.innerWidth > 760) return;
+  if (window.innerWidth > 760 && !(window.innerWidth <= 1100 && window.matchMedia("(pointer: coarse)").matches)) return;   // R155 · F14: and a tablet, where they were 16px lines of text
   document.querySelectorAll(".kit-row:not([data-pr]), #briefing-list .brief-row:not(.brief-subrow):not([data-pr])").forEach((row) => {
     row.dataset.pr = "1";
     const c = [...row.querySelectorAll(".row-contact, .brief-phone")].find((e) => e.closest(".row-item") === row && !e.closest(".brief-more"));
@@ -5073,16 +5086,17 @@ function capLists() {
     const first = document.querySelector(sel); if (!first) return;
     const box = first.parentElement, rows = [...box.children].filter((e) => e.matches(".kit-row"));
     let btn = box.querySelector(":scope > .list-more");
+    const dock = box.querySelector(":scope > .bulk-dock");   // R155 · O1: the bulk bar is not a row — it stays, last, under "Show more"
     let show = listShown.get(key) || LIST_FIRST;
     if (rows.length <= show + LIST_SLACK || rows.slice(show).some((r) => { const cb = r.querySelector(".bulk-cb"); return cb && cb.checked; })) show = rows.length;
     const cut = show < rows.length ? rows[show] : null;
     let past = false;
-    [...box.children].forEach((e) => { if (e === btn) return; if (e === cut) past = true; if (e.hidden !== past && (past || e.dataset.capped)) { e.hidden = past; if (past) e.dataset.capped = "1"; else delete e.dataset.capped; } });
+    [...box.children].forEach((e) => { if (e === btn || e === dock) return; if (e === cut) past = true; if (e.hidden !== past && (past || e.dataset.capped)) { e.hidden = past; if (past) e.dataset.capped = "1"; else delete e.dataset.capped; } });
     if (!cut) { if (btn) btn.remove(); return; }
     const left = rows.length - show, label = `Show ${Math.min(LIST_FIRST, left)} more (${left} not shown)`;
     if (!btn) { btn = document.createElement("button"); btn.type = "button"; btn.className = "btn btn-sm list-more"; btn.addEventListener("click", () => { listShown.set(key, (listShown.get(key) || LIST_FIRST) + LIST_FIRST); capLists(); }); }
     if (btn.textContent !== label) btn.textContent = label;
-    if (box.lastElementChild !== btn) box.appendChild(btn);
+    if (dock ? btn.nextElementSibling !== dock : box.lastElementChild !== btn) box.insertBefore(btn, dock);
   });
 }
 let stripHintQueued = false;
@@ -26905,7 +26919,13 @@ function chatFit() {
   else document.documentElement.style.removeProperty("--vvh");
 }
 if (window.visualViewport) window.visualViewport.addEventListener("resize", chatFit);
-function chatClose() { chatDictateStop(); $("#assistant-drawer").classList.add("hidden"); chatFit(); }
+/** @type {any} */
+let chatOpener = null;
+function chatClose() {
+  chatDictateStop(); $("#assistant-drawer").classList.add("hidden"); chatFit();
+  const back = chatOpener && chatOpener !== document.body && chatOpener.isConnected && chatOpener.checkVisibility() ? chatOpener : $("#assistant-fab");
+  chatOpener = null; if (back) back.focus();   // R155 · A16: back to whatever opened it
+}
 /* R116: dictation. The browser does the listening (Web Speech), so the button only shows where it exists. Words land
    in the box for the user to read and send — never sent on their own, because names are often misheard. */
 const ChatSR = /** @type {any} */ (window).SpeechRecognition || /** @type {any} */ (window).webkitSpeechRecognition;
@@ -26926,7 +26946,10 @@ function chatDictate() {
   chatRec = rec; mic.classList.add("on"); mic.setAttribute("aria-pressed", "true"); mic.setAttribute("aria-label", "Stop dictating");
 }
 window.askAI = function (prefill) {
-  $("#assistant-drawer").classList.remove("hidden");
+  const drawer = $("#assistant-drawer");
+  if (drawer.classList.contains("hidden")) chatOpener = document.activeElement;
+  drawer.tabIndex = -1;   // a click on the conversation keeps the keyboard in the drawer, so Escape is the drawer's
+  drawer.classList.remove("hidden");
   $("#chat-mic").classList.toggle("hidden", !(ChatSR && ROW_ONE()));
   chatFit();
   if (!chatSeeded) {
@@ -26934,7 +26957,7 @@ window.askAI = function (prefill) {
     const first = (((ME && ME.full_name) || (ME && ME.email)) || "there").split(/[\s@]/)[0];
     addChatBubble("ai", `Hi ${first}! I can look up clients, set up new clients and cases, update case details and stages, log calls, set reminders, add notes, queue template emails and draft replies. What do you need?`);
   }
-  $("#chat-input").value = prefill || "";
+  if (prefill || !ROW_ONE()) $("#chat-input").value = prefill || "";   // a half-typed question survives an Escape
   if (!(ROW_ONE() && window.matchMedia("(pointer: coarse)").matches)) $("#chat-input").focus();
 };
 async function sendChat() {
@@ -26977,6 +27000,12 @@ async function sendChat() {
 }
 $("#assistant-fab").addEventListener("click", () => askAI());
 $("#assistant-close").addEventListener("click", chatClose);
+/* R155 · A16: Escape closes the drawer — always from inside it, and from the page when no panel is in front. */
+document.addEventListener("keydown", (e) => {
+  const d = $("#assistant-drawer");
+  if (e.key !== "Escape" || e.defaultPrevented || d.classList.contains("hidden") || !(d.contains(document.activeElement) || !anyPanelOpen())) return;
+  e.preventDefault(); e.stopImmediatePropagation(); chatClose();
+});
 $("#chat-mic").addEventListener("click", chatDictate);
 $("#chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendChat(); });
 $("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); } });
@@ -27039,7 +27068,7 @@ function openOverlay(html, wire) {
         const first = f[0], last = f[f.length - 1];
         const cur = document.activeElement;
         if (!box.contains(cur)) { e.preventDefault(); first.focus(); }
-        else if (e.shiftKey && cur === first) { e.preventDefault(); last.focus(); }
+        else if (e.shiftKey && (cur === first || cur === box.querySelector("h3"))) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
       }
     };
@@ -27786,8 +27815,10 @@ const PALETTE_VERBS = [
       quick.classList.toggle("only-call", callOnly);
       // On a phone three buttons beside the name leave it eleven letters: they take the line under it instead.
       const narrow = window.innerWidth < 520;
-      r.style.flexWrap = on && narrow ? "wrap" : "";
-      quick.style.flexBasis = narrow ? "100%" : ""; quick.style.paddingLeft = narrow ? "34px" : "";
+      // R155 · F1: only a row that wraps. A lone Call stays beside the name; at 100% it squeezed the name to nothing.
+      const under = on && narrow;
+      r.style.flexWrap = under ? "wrap" : "";
+      quick.style.flexBasis = under ? "100%" : ""; quick.style.paddingLeft = under ? "34px" : "";
     });
     if (scroll && rows[sel]) rows[sel].scrollIntoView({ block: "nearest" });
   }
