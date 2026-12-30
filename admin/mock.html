@@ -290,8 +290,8 @@
           <div class="rate-scope-row">
             <span class="segment" role="group" aria-label="Whose rate alerts to show">
               <button class="btn btn-sm seg-btn seg-first" id="rate-scope-mine" aria-label="Show only alerts on my cases">Mine</button>
-              <button class="btn btn-sm seg-btn" id="rate-scope-unassigned" aria-label="Show alerts on cases nobody owns">Unassigned</button>
-              <button class="btn btn-sm seg-btn seg-last scope-active" id="rate-scope-all" aria-label="Show every adviser's alerts">All</button>
+              <button class="btn btn-sm seg-btn scope-active" id="rate-scope-all" aria-label="Show every adviser's alerts">All</button>
+              <button class="btn btn-sm seg-btn seg-last" id="rate-scope-unassigned" aria-label="Show alerts on cases nobody owns">Unassigned</button>
             </span>
           </div>
           <p class="panel-sub" id="rate-erc-sub">Rates ending within the reminder window, and cases where the ERC outlasts the rate.</p>
@@ -393,8 +393,7 @@
            watched at all. Hidden outright on a database with no policy_start_date column. -->
       <div class="panel hidden" id="prot-clawback-panel">
         <div class="panel-head-row">
-          <h3>Clawback window</h3>
-          <span class="badge grey" id="prot-clawback-count">0</span>
+          <h3>Clawback window <span class="count" id="prot-clawback-count">0</span></h3>
         </div>
         <!-- R87 · book · C5 — one line; the full basis keeps its id inside the fold (#prot-clawback-how). -->
         <p class="panel-sub" id="prot-clawback-line"></p>

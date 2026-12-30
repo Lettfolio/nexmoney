@@ -196,7 +196,7 @@ h2 { color: var(--dark); font-size: 24px; font-weight: 700; letter-spacing: -0.0
 main { flex: 1; min-width: 0; max-width: 1400px; margin: 0 auto; padding: 28px 32px 40px; } main:has(#page-pipeline:not(.hidden) #table-wrap:not(.hidden) #pipe-table) { max-width: none; }   /* R147 · D5: the table view uses the screen it has */
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .page-head h2 { margin: 0; white-space: nowrap; }
-#page-diary .page-tools select, #board-views, #board-search { max-width: 160px; }
+#page-diary .page-tools select, #board-views, #board-search { max-width: 160px; } #diary-view-toggle { margin-bottom: 0; }
 .page-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .page-tools .search { margin: 0; max-width: 220px; }
 
@@ -619,7 +619,7 @@ main { flex: 1; min-width: 0; max-width: 1400px; margin: 0 auto; padding: 28px 3
 .card.age-red .age-line { color: var(--red); } .age-mark { margin-right: 4px; } .age-mark .ic { width: 13px; height: 13px; vertical-align: -2px; }
 /* Table "In stage" cell colouring — matches the board thresholds. */
 .age-cell { font-variant-numeric: tabular-nums; }
-.age-cell.age-amber { color: #a97a00; font-weight: 600; }
+.age-cell.age-amber { color: var(--amber); font-weight: 600; }
 .age-cell.age-red { color: #c23b3b; font-weight: 600; }
 /* Touch/mobile fallback for drag-and-drop — hidden on desktop, shown on narrow viewports. */
 .card-stage-move { display: none; }
@@ -658,8 +658,8 @@ main { flex: 1; min-width: 0; max-width: 1400px; margin: 0 auto; padding: 28px 3
   border-radius: 999px; padding: 3px 7px; min-width: 20px; text-align: center;
 }
 .seg-btn.active .seg-count { background: var(--navy); color: #fff; }
-/* Focused segment: fewer columns fill the width (wider columns, no horizontal scroll) on desktop. */
-.board.is-focused { grid-auto-flow: row; grid-template-columns: repeat(var(--ncols, 3), minmax(0, 1fr)); }
+/* Focused segment: the columns share the width. R155: never narrower than --col-min, so six live columns fit with no sideways scroll from about 1280px up; below that the board scrolls in its own box. */
+.board.is-focused { grid-auto-flow: row; grid-template-columns: repeat(var(--ncols, 3), minmax(var(--col-min, 150px), 1fr)); } .board:has(> .empty-state) { display: block; }
 .col-empty {
   font-size: 12px; color: var(--muted-on-tint); text-align: center;
   padding: 14px 8px; border: 1px dashed #cdd8e6; border-radius: var(--radius-sm);
@@ -1206,7 +1206,7 @@ select.task-reassign { width: auto; padding: 3px 6px; font-size: 12px; }
 
 /* ---------- Quick-win UX polish ---------- */
 /* Board horizontal-scroll affordance (QW16): edge fade + arrow shown only when later stages are hidden. */
-.board-scroll-wrap { position: relative; margin-top: 14px; } .board-scroll-wrap--table { padding-top: 38px; }
+.board-scroll-wrap { position: relative; margin-top: 14px; } .board-scroll-wrap--table { padding-top: 38px; } .board-scroll-wrap--table:not(.can-scroll-left):not(.can-scroll-right) { padding-top: 0; } .board-scroll-wrap:has(> .board.hidden) { display: none; }
 .board-scroll-wrap::after {
   content: ""; position: absolute; top: 0; right: 0; bottom: 16px; width: 64px;
   pointer-events: none; opacity: 0; transition: opacity .2s ease;
@@ -1907,7 +1907,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* 5 · DOCUMENT CHECKLIST (case modal) + the waiting-on chip */
 /* The chip is deliberately the quietest badge on a card. */
 .badge.wait-chip { background: var(--light); color: var(--muted); border: 1px solid var(--border-strong); font-weight: 600; }
-#pipe-table .badge.wait-chip { margin-left: 6px; }
+#pipe-table .badge.wait-chip { margin-left: 0; vertical-align: middle; }
 #case-docs .doc-summary { font-size: 13px; color: var(--dark); margin: 0 0 6px; }
 #case-docs .doc-chase { font-size: 12px; line-height: 1.45; border-radius: var(--radius-sm); padding: 7px 10px; margin: 0 0 10px; border: 1px solid var(--border); background: var(--light); color: var(--muted); }
 #case-docs .doc-chase-info { background: #f2f7fd; border-color: #d6e4f5; color: #2b4a6f; }
@@ -2421,7 +2421,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .brief-sec-ic { font-size: 13px; }
 .brief-sec-n { font-weight: 800; background: rgba(255,255,255,0.75); border-radius: 10px; padding: 0 8px; }
 /* The unit beside the count chip ("rows · 6 items"). */
-.brief-sec-unit { margin-left: 5px; font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 12px; opacity: .8; }
+.brief-sec-unit { margin-left: 5px; font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 12px; }
 .brief-sec-why { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 12px; opacity: 0.75; }
 .brief-sec-hot  { background: var(--red-bg); color: var(--red); }
 .brief-sec-warm { background: var(--amber-bg); color: var(--amber); }
@@ -2450,7 +2450,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .row-item.qrow-cancelled:hover { opacity: 0.9; }
 .fee-st-paid { color: var(--green); font-weight: 600; }
 .fee-st-requested { color: var(--amber); font-weight: 700; }
-.fee-st-quiet { color: #aab4c3; }
+.fee-st-quiet { color: var(--muted); }
 .settings-details > summary { background: #eef1f5; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-weight: 700; color: var(--dark); cursor: pointer; user-select: none; }
 .settings-details { margin-bottom: 14px; }
 .settings-details[open] > summary { margin-bottom: 10px; }
@@ -2959,7 +2959,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 #pipe-table th.bulk-col, #pipe-table td.bulk-col {
   position: sticky; left: 0; z-index: 3; background: var(--white);
 }
-#imp-review-table th.bulk-col, #pipe-table th.bulk-col { background: var(--light); z-index: 4; }
+#imp-review-table th.bulk-col, #pipe-table th.bulk-col { z-index: 4; }
 #imp-review-table tr:hover td.bulk-col, #pipe-table tr:hover td.bulk-col { background: #f8fafc; }
 /* …and Client clears it. 38px is the bulk cell's own width (width:1% + the 10px/4px padding around an 18px box); at ≤760px the box grows to 24px. */
 #imp-review-table .stick-col, #pipe-table .stick-col { left: 38px; }
@@ -3096,7 +3096,7 @@ details.case-details.case-fold { border-top: 1px solid var(--border); padding: 0
 /* ---- Narrow desktop / tablet ---- */
 @media (max-width: 900px) {
   .modal-backdrop.record-back { left: 0; overflow-x: hidden; overscroll-behavior: contain; } .modal.record { display: block; padding: 16px; } #modal.record .modal-topbar { margin: -16px -16px 6px; } #modal.record > .modal-actions { margin: 18px -16px -16px; }   /* R116: the bars' pull-out matches the record's 16px, so nothing is wider than the screen */ .modal.record .form-grid { grid-template-columns: 1fr; }
-  .grid-2 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; } .board.is-focused { --col-min: 244px; }
   #report-kpis .kpi-wide { grid-column: auto; }
   .diary-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   /* Seven time lanes do not fit a narrow screen, and squeezing them produces seven columns of ellipsis. */
@@ -3207,10 +3207,10 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .panel { padding: 14px 16px; margin-bottom: 12px; }
   .board { grid-auto-columns: 78vw; }
   /* Focused segment keeps the card-width horizontal scroll on mobile (fit-to-width would squeeze 3 columns into 390px). */
-  .board.is-focused { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 78vw; }
+  .board.is-focused { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 78vw; --col-min: 78vw; }
   /* Segment control scrolls cleanly rather than stacking on narrow screens. */
   .pipe-segment { display: flex; width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; border-radius: 12px; }
-  .seg-btn { flex: 0 0 auto; }
+  .seg-btn { flex: 0 0 auto; } #page-diary .page-tools > #diary-staff, #page-diary .page-tools > #new-appt-btn { order: 1; flex: 1 1 calc(50% - 4px); min-width: 0; max-width: none; } #diary-prev, #diary-today, #diary-next { order: 2; }   /* R155: Prev, Today and Next share a line */
   .modal { padding: 18px; width: 100%; border-radius: 14px; }
   .modal-backdrop { padding: 0 6px; scroll-padding-top: 104px; }
   .modal { margin: 12px 0; }
@@ -3631,7 +3631,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .seg-strip { display: flex; width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; border-radius: 12px; }
   .seg-strip > .seg-btn { flex: 0 0 auto; } .more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
   .list-tools .search { flex: 1 1 100%; max-width: 100%; } #page-clients .list-tools { flex-wrap: nowrap; gap: 6px; } #page-clients .list-tools .search { flex: 1 1 0; min-width: 96px; } #page-clients .list-tools > .list-sort { flex: 0 1 104px; min-width: 0; width: 104px; text-overflow: ellipsis; }   /* R131: search, Mine/All and sort on one line */
-  .kit-row .row-fact { display: block; white-space: normal; }
+  .kit-row .row-fact { display: block; white-space: normal; } #diary-agenda .diary-task, .diary-day-tasks .diary-task { min-height: 44px; align-items: center; }
   .kit-row .row-fact > .row-fact-t { overflow: visible; }
   .kit-row .row-acts { flex: 1 1 100%; }
   .list-tools > .search, .list-tools > .list-sort, .list-tools .seg-btn, .seg-strip > .seg-btn, .row-more > summary,
@@ -3640,14 +3640,14 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   /* R88 · fixer (10 D6) — the kit checkbox is 44×44 (was 24 wide). A native checkbox scales its glyph to
      the smaller side, so it is drawn instead: a 22px box centred in the 44px hit area, negative margins
      keep the row and the name exactly where they were. */
-  .list-selall input, .row-item.kit-row > .bulk-cb, #prot-list > .list-selall #prot-bulk-all {
+  .list-selall input, .list-selall #pipe-bulk-all, .row-item.kit-row > .bulk-cb, #prot-list > .list-selall #prot-bulk-all {
     appearance: none; -webkit-appearance: none; width: 44px; height: 44px; margin: -10px -8px -10px -10px; border: 0; border-radius: 8px;
     background: no-repeat center / 22px 22px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' rx='4' fill='%23fff' stroke='%238a96a8' stroke-width='2'/%3E%3C/svg%3E");
   }
-  .list-selall input:checked, .kit-row > .bulk-cb:checked, #prot-list > .list-selall #prot-bulk-all:checked {
+  .list-selall input:checked, .list-selall #pipe-bulk-all:checked, .kit-row > .bulk-cb:checked, #prot-list > .list-selall #prot-bulk-all:checked {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='0' y='0' width='22' height='22' rx='5' fill='%2300488c'/%3E%3Cpath d='M5.5 11.5l3.8 3.8 7.2-8' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
-  .list-selall input:indeterminate, #prot-list > .list-selall #prot-bulk-all:indeterminate {
+  .list-selall input:indeterminate, .list-selall #pipe-bulk-all:indeterminate, #prot-list > .list-selall #prot-bulk-all:indeterminate {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='0' y='0' width='22' height='22' rx='5' fill='%2300488c'/%3E%3Cpath d='M6 11h10' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E");
   }
   /* A row's checkbox stays on the name's line: the phone's `.row-item > .row-main { flex: 1 1 100% }` would push it onto a line of its own. */

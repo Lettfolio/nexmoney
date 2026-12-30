@@ -334,7 +334,7 @@ const PROT_RECOUNT = async (scope) => {
         const t = document.querySelector("#page-protection .list-tools#prot-tools");
         return t ? { search: !!t.querySelector("#prot-search"), scopes: [...t.querySelectorAll(".segment .seg-btn")].map((b) => b.id), sort: !!t.querySelector("select") } : null;
       });
-      ok("C1 · the kit tools row renders (#prot-tools): search + Mine|Unassigned|All, ids kept", !!tools && tools.search && JSON.stringify(tools.scopes) === '["prot-scope-mine","prot-scope-unassigned","prot-scope-all"]', JSON.stringify(tools));
+      ok("C1 · the kit tools row renders (#prot-tools): search + Mine|All|Unassigned, ids kept", !!tools && tools.search && JSON.stringify(tools.scopes) === '["prot-scope-mine","prot-scope-all","prot-scope-unassigned"]', JSON.stringify(tools));
       const shape = await page.evaluate(() => ({
         tables: document.querySelectorAll("#prot-table table").length,
         oldTable: !!document.querySelector("#prot-list-table"),
