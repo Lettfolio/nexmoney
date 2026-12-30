@@ -703,13 +703,18 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   b.parentElement.querySelectorAll(".seg-btn").forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-pressed", String(on)); });
 });
+/* R155: the verb last pressed in a ⋯ menu. The menu folds and the browser drops focus before the list repaints. */
+/** @type {any} */
+let briefPressed = null;
+["focusin", "pointerdown"].forEach((ev) => document.addEventListener(ev, () => { briefPressed = null; }, true));
 /* R105: a ⋯ menu folds back up once a verb inside it is pressed, on Escape, and when another one opens. */
 document.addEventListener("click", (e) => {
   const t = e.target && e.target.closest ? e.target : null;
   if (!t) return;
   const own = t.closest("details.row-one");
   document.querySelectorAll("details.row-one[open]").forEach((d) => { if (d !== own) d.open = false; });
-  if (own && t.closest(".row-more-body") && t.closest("button, a") && !t.closest(".row-more-body details")) own.open = false;
+  const verb = own && t.closest(".row-more-body") ? t.closest("button, a") : null;
+  if (verb) { briefPressed = verb; if (!t.closest(".row-more-body details")) own.open = false; }
 }, true);   // capture: the menu is a data-stop barrier, which ends the bubble before any later document listener
 /* R143 · F2: Escape closes the innermost open menu and hands focus back to its button. It stops there: the
    record's own Escape listener (registered later) must not also close the record under the menu. */
@@ -730,12 +735,41 @@ function escCloseMenu() {
   return true;
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && escCloseMenu()) { e.preventDefault(); e.stopImmediatePropagation(); } });
-// R143 · F6: toggle does not bubble (capture). An opened ⋯ menu scrolls clear of the phone bar (scroll-margin in admin.css).
+/* R155 · A1: the ⋯ menu hangs from its button (it was laid out in the row, which moved the button and put another
+   verb under the pointer: a second press accepted a lead). It opens upwards when there is no room below, clear of
+   the phone bar (R143 · F6), and slides in from the left edge. When neither side has room (a phone on its side) it
+   takes the roomier one and scrolls inside itself (.tight): the page, and so the button, never moves.
+   toggle does not bubble, hence capture. */
+// R155: Element.checkVisibility is missing before Safari 17.4 — an unguarded call threw and left the menu unplaced.
+function isShown(x) { return x.checkVisibility ? x.checkVisibility() : !!(x.offsetParent || x.getClientRects().length); }
+function rowMenuPlace(d) {
+  const body = d.querySelector(":scope > .row-more-body, :scope > .snooze-menu-items, :scope > .vault-more-menu"), sum = d.querySelector(":scope > summary");
+  if (!body || !sum) return;
+  body.classList.remove("up", "tight"); body.style.right = ""; body.style.maxHeight = "";
+  const outer = body.parentElement.closest(".tight");
+  if (outer) { outer.scrollTop += Math.max(0, body.getBoundingClientRect().bottom - outer.getBoundingClientRect().bottom + 8); return; }   // Snooze inside a capped menu opens in its flow
+  const bar = $("#phone-bar"), head = document.querySelector(".sidebar"), hr = head && head.getBoundingClientRect();
+  const floor = bar && isShown(bar) ? bar.getBoundingClientRect().top : innerHeight, roof = hr && hr.width > innerWidth / 2 ? Math.max(0, hr.bottom) : 0;
+  let s = sum.getBoundingClientRect();
+  const mid = (s.top + s.bottom) / 2;
+  if (mid > floor || mid < roof) { sum.scrollIntoView({ block: "center" }); s = sum.getBoundingClientRect(); }   // ⋯ itself was off the screen
+  const r = body.getBoundingClientRect(), under = floor - s.bottom - 8, over = s.top - roof - 8;
+  if (r.height > under) {
+    const up = r.height <= over || over > under, room = up ? over : under;
+    body.classList.toggle("up", up);
+    if (r.height > room) {
+      // Cut through the middle of an entry, never between two: a clean edge would look like the end of the menu.
+      const edge = [...body.children].find((k) => Math.abs(k.getBoundingClientRect().bottom - r.top - room) < 14);
+      body.classList.add("tight"); body.style.maxHeight = `${Math.floor(edge ? room - edge.getBoundingClientRect().height / 2 : room)}px`; body.scrollTop = 0;
+    }
+  }
+  if (r.left < 8) body.style.right = `${Math.floor(r.left - 8)}px`;
+}
 document.addEventListener("toggle", (e) => {
   const d = /** @type {any} */ (e.target);
-  if (!d || !d.matches || !d.matches("details.row-one") || !d.open) return;
-  const body = d.querySelector(".row-more-body");
-  if (body && body.scrollIntoView) body.scrollIntoView({ block: "nearest" });
+  if (!d || !d.matches || !d.matches("details.row-one, details.row-one details.snooze-menu, details.vault-more")) return;
+  if (d.open) rowMenuPlace(d);
+  else d.querySelectorAll("details[open]").forEach((x) => { x.open = false; });   // Snooze shuts with its menu, or it came back open and unplaced
 }, true);
 function selectAllHtml(o) {
   o = o || {};
@@ -1271,10 +1305,10 @@ function leadRoutingHtml(leadId) {
   /* R63 · M1: the note beside the select describes WHY that name is pre-picked, so on Mine it has to say the
      new reason rather than a "lightest load" claim that is no longer what happened. */
   const meDefault = leadDefaultsToMe();
-  const noteFor = meDefault ? (ME && ME.id) : rr;
+  const noteFor = meDefault ? (ME && ME.id) : rr, sayNote = !!noteFor && (meDefault || !ROW_ONE());   // R155 · O9: the option already reads "· lightest load"; said twice it cut the row's warning short
   const noteTxt = meDefault ? "(defaulted to you — this is your feed)" : "(lightest load)";
   return `<select class="lead-adviser u-w-auto" data-lead="${esc(leadId || "")}" data-rr="${esc(noteFor || "")}" aria-label="Assign this lead to" title="${esc(leadLoadTitle(rr))}">${leadAdviserOptionsHtml()}</select>`
-    + (noteFor ? `<span class="lead-rr${meDefault ? " lead-rr-me" : ""}${sel === noteFor ? "" : " hidden"}" data-rr-for="${esc(leadId || "")}" data-rr="${esc(noteFor)}" title="${esc(leadLoadTitle(rr))}">${noteTxt}</span>` : "");
+    + (sayNote ? `<span class="lead-rr${meDefault ? " lead-rr-me" : ""}${sel === noteFor ? "" : " hidden"}" data-rr-for="${esc(leadId || "")}" data-rr="${esc(noteFor)}" title="${esc(leadLoadTitle(rr))}">${noteTxt}</span>` : "");
 }
 /* R12a · K-1/K-2: ONE LEAD, ONE ANSWER TO "WHO IS THIS GOING TO?" (R41 · F1 — HISTORICAL from here down: the
    drawer this describes has been removed, so a lead now has exactly ONE select on screen. */
@@ -1514,7 +1548,14 @@ function refileBtnHtml(noteId) {
 }
 const tlDayLabel = (ts) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }).format(new Date(ts)).replace(",", "");
 // Relative age that reads correctly for FUTURE items (upcoming appointments show "in Nd").
-const tlWhen = (ts) => { const t = new Date(ts).getTime(); if (isNaN(t)) return ""; return t > Date.now() ? "in " + Math.max(1, Math.ceil((t - Date.now()) / 86400000)) + "d" : fmtAgo(ts); };
+// R155: counted in calendar days, so 10:00 today is "today 10:00" and not "in 1d".
+const tlWhen = (ts) => {
+  const t = new Date(ts).getTime();
+  if (isNaN(t)) return "";
+  if (t <= Date.now()) return fmtAgo(ts);
+  const days = Math.round((Date.parse(localDateStr(t)) - Date.parse(localDateStr())) / 86400000);
+  return days < 1 ? "today " + new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }).format(t) : days === 1 ? "tomorrow" : "in " + days + "d";
+};
 
 const LENDER_DOMAINS = {
   "halifax": "halifax.co.uk", "hsbc": "hsbc.co.uk", "santander": "santander.co.uk",
@@ -2262,6 +2303,7 @@ function eventDetailText(ev) {
   const parts = detail.split(/\s*(?:→|->)\s*/);
   if (field && parts.length === 2) return `${eventEnumWord(field, parts[0])} → ${eventEnumWord(field, parts[1])}`;
   if (field && parts.length === 1) return eventEnumWord(field, parts[0]);
+  if (ROW_ONE() && ev.event === "case_created" && /^Stage:\s*\S/.test(detail)) return "Stage: " + stageWordFor(detail.replace(/^Stage:\s*/, "").trim());   // R155: the trigger writes the raw enum word
   return detail;
 }
 /* The "this value is an estimate, not confirmed" marker. Same colour as the fact it qualifies; a dashed edge
@@ -4272,6 +4314,15 @@ let modalHistoryPopPending = false;
 /* G1R-1 — the second-layer captures sit on their own backdrop ABOVE the record modal and deliberately swallow
    Escape and backdrop clicks so those cancel the CAPTURE, never the modal underneath. */
 const overlayStack = [];
+/* R155: Search holds one too — Back closes Search and nothing else. @type {any} */
+let paletteAnchor = null;
+/* The entry Back consumed goes back on, and so does the scroll position the browser has just "restored" from the page before. */
+function anchorRestore(a) {
+  histPush(a.state, a.hash);
+  if (!ROW_ONE()) return;
+  const put = () => window.scrollTo(0, a.y);
+  put(); requestAnimationFrame(put);
+}
 /* R89 · F — a tabbed page's hash carries its tab: #operations/import, #reports/money. */
 const pageHash = (page, tab) => {
   const t = tab || (PAGE_TABS[page] && pageTabsAllowed(page).length > 1 ? pageTabActive[page] : "");
@@ -4351,13 +4402,14 @@ window.addEventListener("popstate", (e) => {
   // the page underneath isn't re-navigated (and re-loaded) on every Save/Cancel.
   if (modalHistoryPopPending) { modalHistoryPopPending = false; setPageTitle(currentPage); return; }   // R87 · B4 — the tab goes back to the page
   if ($("#app-view").classList.contains("hidden")) return; // not in the app (login screen) — ignore
+  if (paletteAnchor) { const a = paletteAnchor; a.finish(); anchorRestore(a); return; }
   /* G1R-1 — a second-layer capture is up: Back cancels the CAPTURE, exactly as Escape and a backdrop click
      already do, and never the modal or the page underneath it. */
   const ovl = overlayStack[overlayStack.length - 1];
   const overlayBackdrop = $("#overlay-backdrop");
   if (ovl && overlayBackdrop && !overlayBackdrop.classList.contains("hidden")) {
-    histPush(ovl.state, ovl.hash);
     ovl.finish(null);
+    anchorRestore(ovl);
     return;
   }
   const modalOpen = !$("#modal-backdrop").classList.contains("hidden");
@@ -4375,11 +4427,11 @@ window.addEventListener("popstate", (e) => {
        entry FIRST, then ask. "Discard changes" then closes through closeModal()… */
     if (hasUnsavedModalEdits() && !modalDiscardOk) {
       histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));   // R87 · B4 — the record's own hash
-      confirmDiscard("this record").then((discard) => { if (discard) { modalDiscarded = true; closeModal(); } });
+      confirmDiscard("this record").then((discard) => { if (discard) { modalDiscarded = true; leaveModal(); } });
       return;
     }
     closingFromPopstate = true;             // the entry is already gone — closeModal must not pop again
-    try { closeModal(); } finally { closingFromPopstate = false; }
+    try { leaveModal(); } finally { closingFromPopstate = false; }
     setPageTitle(currentPage);              // R87 · B4 — the tab goes back to the page
     return;
   }
@@ -4567,7 +4619,7 @@ function helpGlossaryHtml() {
     <h3 id="help-keys-h">Keyboard shortcuts</h3>
     <dl class="glossary-list" id="help-keys">
       ${row("/  or  Ctrl + K", "Search clients, cases and leads, or run a command.")}
-      ${row("g then t · p · d · c · r", "Go to Today, Pipeline, Diary, Clients, Retention. Also <strong>g v</strong> for Vault and <strong>g s</strong> for Settings.")}
+      ${row("g then t · p · d · c · r", "Go to Today, Pipeline, Diary, Clients, Retention. Also <strong>g v</strong> for Vault, " + (document.querySelector('#topnav button[data-page="operations"]:not(.hidden)') ? "<strong>g o</strong> for Operations " : "") + "and <strong>g s</strong> for Settings.")}
       ${row("n", "New case.")}
       ${row("?", "Open this panel.")}
       ${row("Esc", "Close the panel in front.")}
@@ -4592,6 +4644,9 @@ function openHelpPanel() {
        retaking is a request to SEE it again… */
     if (retakeBtn) retakeBtn.onclick = () => { finish(null); runFirstRunTour({ force: true }); };
   });
+  // R155 · A10: the first button is "Retake the tour" at the foot, so Help opened scrolled to its end.
+  const h = $("#overlay-modal h3"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  const bd = $("#overlay-backdrop"); if (bd) bd.scrollTop = 0;
 }
 (() => {
   const btn = $("#help-btn");
@@ -4941,6 +4996,9 @@ const ICON_PATHS = {
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   tools: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 1-2-2zM4 4l4 4"/>',
   pen: '<path d="M4 20c4-1 6-3 8-7l4-9 3 3-9 4c-4 2-5 5-6 9z"/>',
+  eye: '<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM4 20 20 4"/><circle cx="12" cy="12" r="3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.500"/>',
   magnet: '<path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0V4zM5 8h4M15 8h4"/>',
 };
 const ICON_OF = {
@@ -4951,6 +5009,8 @@ const ICON_OF = {
   "⚠": "alert", "🚨": "alert", "🔁": "refresh", "🔄": "refresh", "👍": "thumb", "💾": "save", "🚫": "ban", "⚙": "gear",
   "⚑": "flag", "📎": "clip", "🏦": "bank", "📊": "chart", "🌐": "globe", "🏷": "tag", "✨": "spark", "🎯": "target",
   "🧰": "tools", "🖋": "pen", "🧲": "magnet", "☀": "spark", "🔥": "alert", "🧹": "spark",
+  "🕰": "clock", "🌙": "clock", "🐌": "hourglass", "📆": "calendar", "📉": "chart", "🔐": "lock", "🏘": "home", "♻": "refresh", "✆": "phone",
+  "👁": "eye", "🙈": "eyeoff", "ℹ": "info", "🔇": "ban", "⚖": "bank", "🩺": "tools",   // R155 · the ones that were left in colour
 };
 const ICON_RE = new RegExp("(" + Object.keys(ICON_OF).join("|") + ")\\uFE0F?", "u");
 const iconSvg = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" data-ic="${name}">${ICON_PATHS[name].replace(/(\d)\.(\d)00\b/g, "$1.$2")}</svg>`;
@@ -5021,7 +5081,7 @@ function tuckReports() {
 /* R129 · A (Daniel's "proceed", 22 Nov 2026): on a phone a row's Call and Text sat on a line of their own above
    the row's buttons. Where the row has a button line they join it as two icon buttons — one action line a row. */
 function phoneRows() {
-  if (window.innerWidth > 760) return;
+  if (window.innerWidth > 760 && !(window.innerWidth <= 1366 && window.matchMedia("(pointer: coarse)").matches)) return;   // R155 · F14: and a tablet, where they were 16px lines of text
   document.querySelectorAll(".kit-row:not([data-pr]), #briefing-list .brief-row:not(.brief-subrow):not([data-pr])").forEach((row) => {
     row.dataset.pr = "1";
     const c = [...row.querySelectorAll(".row-contact, .brief-phone")].find((e) => e.closest(".row-item") === row && !e.closest(".brief-more"));
@@ -5073,16 +5133,17 @@ function capLists() {
     const first = document.querySelector(sel); if (!first) return;
     const box = first.parentElement, rows = [...box.children].filter((e) => e.matches(".kit-row"));
     let btn = box.querySelector(":scope > .list-more");
+    const dock = box.querySelector(":scope > .bulk-dock");   // R155 · O1: the bulk bar is not a row — it stays, last, under "Show more"
     let show = listShown.get(key) || LIST_FIRST;
     if (rows.length <= show + LIST_SLACK || rows.slice(show).some((r) => { const cb = r.querySelector(".bulk-cb"); return cb && cb.checked; })) show = rows.length;
     const cut = show < rows.length ? rows[show] : null;
     let past = false;
-    [...box.children].forEach((e) => { if (e === btn) return; if (e === cut) past = true; if (e.hidden !== past && (past || e.dataset.capped)) { e.hidden = past; if (past) e.dataset.capped = "1"; else delete e.dataset.capped; } });
+    [...box.children].forEach((e) => { if (e === btn || e === dock) return; if (e === cut) past = true; if (e.hidden !== past && (past || e.dataset.capped)) { e.hidden = past; if (past) e.dataset.capped = "1"; else delete e.dataset.capped; } });
     if (!cut) { if (btn) btn.remove(); return; }
     const left = rows.length - show, label = `Show ${Math.min(LIST_FIRST, left)} more (${left} not shown)`;
     if (!btn) { btn = document.createElement("button"); btn.type = "button"; btn.className = "btn btn-sm list-more"; btn.addEventListener("click", () => { listShown.set(key, (listShown.get(key) || LIST_FIRST) + LIST_FIRST); capLists(); }); }
     if (btn.textContent !== label) btn.textContent = label;
-    if (box.lastElementChild !== btn) box.appendChild(btn);
+    if (dock ? btn.nextElementSibling !== dock : box.lastElementChild !== btn) box.insertBefore(btn, dock);
   });
 }
 let stripHintQueued = false;
@@ -5595,7 +5656,7 @@ function renderSettingsGolive() {
       : `Nothing is outstanding — every go-live check on this page passes. ✅`}${isOwner() ? "" : " You are signed in as an Administrator: most are Owner settings."}</p>
     <div class="golive-list">${outstanding.map(row).join("")}</div>
     ${ready.length ? `<details class="prose-fold golive-ready" id="golive-ready-fold">
-      <summary><strong>${ready.length} of ${rows.length}</strong> already ready — ${ready.map((r) => esc(r.label.replace(/^“|”$/g, ""))).join(" · ")}</summary>
+      <summary><strong>${ready.length} of ${rows.length}</strong> already ready — ${ready.map((r) => esc(r.label)).join(" · ")}</summary>
       <div class="golive-list">${ready.map(row).join("")}</div>
     </details>` : ""}
   </div>`;
@@ -5721,7 +5782,7 @@ async function renderSettings() {
       </select>
     </label>`, setNoteHtml("birthday-status", `Birthday greetings: <strong>${settings.birthday_enabled === "on" ? "ON" : "OFF"}</strong>${
       dobStats ? ` · <strong>${dobStats.withDob}</strong> of <strong>${dobStats.total}</strong> client${dobStats.total === 1 ? "" : "s"} have a date of birth${
-        dobStats.total > dobStats.withDob ? ` — <a href="#" id="birthday-missing-link" ${actAttr("gotoClientSegment", "no_dob")}>${dobStats.total - dobStats.withDob} missing →</a>` : " — none missing"}`
+        dobStats.total > dobStats.withDob ? ` — <a href="#" class="linkish" id="birthday-missing-link" ${actAttr("gotoClientSegment", "no_dob")}>${dobStats.total - dobStats.withDob} missing →</a>` : " — none missing"}`
       : " · client count unavailable just now"}.`))}
     
     <label>Completion anniversary emails
@@ -7467,11 +7528,14 @@ function smsHouseBody(opts) {
     : `Hi ${first}, ${from} — when suits for a quick call about your mortgage?`;
 }
 const SMS_TIP = "Opens the message app on YOUR phone with the text already written — nothing is sent from here, nothing is queued, and nothing is recorded on the case.";
+// R155: an icon and its own number or address stay on one line together (the harness seam keeps the bare text).
+const contactPairHtml = (inner) => (inner && ROW_ONE() ? `<span class="contact-pair">${inner}</span>` : inner);
 /* R145 · P5: the client record's header pair — the number dials, Log call logs (on the case it is about). */
 function clientContactLineHtml(c, logCall) {
   const who = [c.first_name, c.last_name].filter(Boolean).join(" ");
-  return `${c.phone ? "📞 " + telLink(c.phone, { clientId: c.id, name: who }) : ""}${c.email ? "✉️ " + mailLink(c.email) : ""}`
-    + (logCall ? `<button type="button" class="btn btn-sm" id="client-logcall-btn" ${actAttr("clientLogCall", c.id)}>Log call</button>` : "");
+  return contactPairHtml(c.phone ? "📞 " + telLink(c.phone, { clientId: c.id, name: who }) : "") + contactPairHtml(c.email ? "✉️ " + mailLink(c.email) : "")
+    + (logCall ? `<button type="button" class="btn btn-primary" id="client-logcall-btn" ${actAttr("clientLogCall", c.id)}>Log call</button>` : "")
+    + (ROW_ONE() ? `<button type="button" class="btn" id="client-newcase-btn" ${actAttr("newCaseForClient", c.id)}>+ New case</button>` : "");
 }
 function phoneActionsHtml(phone, opts) {
   if (!phone) return "";
@@ -7687,13 +7751,15 @@ function rateEndOutcomeTally(feed, extras, o) {
   }
   const sinceMs = Date.now() - RATE_OUTCOME_WINDOW_DAYS * 86400000;
   const counts = { retained: 0, renewed_elsewhere: 0, sold: 0, none: 0 };
+  const shown = { ...counts }, hit = opts.nameHit || (() => true);   // R155: the chips count what the search leaves, like the window chips; the fold keeps the whole scope
+  const add = (k, name) => { counts[k]++; if (hit(name)) shown[k]++; };
   const seen = new Set();
   // (a) ended rates still carrying their maturity date, inside the 12-month window.
   (feed.rows || []).forEach((a) => {
     if (!rateErcEnded(a) || a.days_to_rate_end < -RATE_OUTCOME_WINDOW_DAYS) return;
     if (seen.has(a.case_id)) return;
     seen.add(a.case_id);
-    counts[rateEndOutcomeOf(a, extras).key]++;
+    add(rateEndOutcomeOf(a, extras).key, a.client_name);
   });
   // (b) outcomes RECORDED in the same window on cases that have since left the feed.
   Object.keys((extras && extras.outcomes) || {}).forEach((cid) => {
@@ -7704,7 +7770,7 @@ function rateEndOutcomeTally(feed, extras, o) {
     if (!c) return;                                   // outside the rows this page read — no scope to test
     if (scope !== "all" && !rateAlertInScope({ case_id: cid }, scope, caseAdviser)) return;
     seen.add(cid);
-    counts[extras.retained && extras.retained.has(cid) ? "retained" : rec.kind]++;
+    add(extras.retained && extras.retained.has(cid) ? "retained" : rec.kind, [c.clients?.first_name, c.clients?.last_name].filter(Boolean).join(" "));
   });
   const total = counts.retained + counts.renewed_elsewhere + counts.sold + counts.none;
   /* R75 · B2: £ AT RISK is the sum of the LOAN on the no-outcome cases, from the money the feed already
@@ -7731,7 +7797,7 @@ function rateEndOutcomeTally(feed, extras, o) {
       + (scope === "mine" ? `<p>Switch to All above for the firm.</p>` : "")
       + `</div>`;
   }
-  return { error: null, counts, total, money, atRisk, atRiskRows, atRiskUnpriced };
+  return { error: null, counts, shown, total, money, atRisk, atRiskRows, atRiskUnpriced };
 }
 
 /* ONE ROW of Today's Rate & ERC drawer. The round-6-to-round-35 markup, moved rather than rewritten. R88 · C
@@ -8311,8 +8377,8 @@ function renderRetSegs(counts) {
   const wrap = $("#ret-month-chips");
   if (!wrap) return;
   const c = counts || {};
-  const cur = retActiveSeg();
-  const oc = (c.outcomes && c.outcomes.counts) || null;
+  const cur = retActiveSeg(), was = $("#ret-segs") ? $("#ret-segs").scrollLeft : 0;
+  const oc = (c.outcomes && c.outcomes.shown) || null;
   const chips = RET_MONTHS.map(([k, label, tip]) => ({
     key: k, label, title: tip, cls: "ret-month-chip", count: c.month && c.month[k] != null ? c.month[k] : null, active: k === cur,
     /* the old readers' key, and the R87 fold (three windows hidden unless picked) */
@@ -8326,6 +8392,13 @@ function renderRetSegs(counts) {
     title: `Clients nobody has contacted in ${clientQuietMonths()} months — the Clients page's cold segment, the same definition. Soonest rate end first.`,
   }]);
   wrap.innerHTML = segmentChipsHtml({ id: "ret-segs", ariaLabel: "Which retention list to show", chips });
+  /* R155: where the strip scrolls sideways (phone, tablet) the pressed chip is brought into view, clear of the 40px fade. */
+  const strip = $("#ret-segs"), on = strip.querySelector(".seg-btn.active");
+  strip.scrollLeft = was;
+  if (on && strip.clientWidth && strip.scrollWidth > strip.clientWidth + 2) {
+    const r = on.getBoundingClientRect(), s = strip.getBoundingClientRect();
+    if (r.left < s.left || r.right > s.right - 40) strip.scrollLeft += (r.left + r.width / 2) - (s.left + s.width / 2);
+  }
   wrap.onclick = (e) => {
     const b = e.target.closest(".seg-btn");
     if (!b) return;
@@ -8339,7 +8412,7 @@ function renderRetSegs(counts) {
     if (b.classList.contains("ret-outcome-chip")) {
       if (retOutcomeFilter !== k && !Number(b.dataset.n)) {
         renderRetSegs(counts);   // undo the kit's optimistic press — nothing was chosen
-        return toast("Nothing has been recorded under that outcome in the last 12 months — there is nothing to show.");
+        return toast(retSearch.trim() ? "Nothing under that outcome matches the search." : "Nothing has been recorded under that outcome in the last 12 months — there is nothing to show.");
       }
       retOutcomeFilter = retOutcomeFilter === k ? "" : k;
       retCold = false;
@@ -8564,13 +8637,13 @@ async function loadRetentionRates(scope) {
   const outcomeExtras = { retained: retainedSourceIds(cases), outcomes: (outcomeNotes && outcomeNotes.map) || {}, error: outcomeNotes && outcomeNotes.error };
   const casesById = {};
   (cases || []).forEach((c) => { if (c && c.id) casesById[c.id] = c; });
-  const tally = rateEndOutcomeTally(feed, outcomeExtras, { scope, caseAdviser: feed.caseAdviser, casesById });
+  const q = retSearch.trim().toLowerCase();
+  const nameHit = (name) => !q || String(name || "").toLowerCase().includes(q);
+  const tally = rateEndOutcomeTally(feed, outcomeExtras, { scope, caseAdviser: feed.caseAdviser, casesById, nameHit });
   if (retOutcomeFilter && !(tally.counts && tally.counts[retOutcomeFilter])) retOutcomeFilter = "";   // nothing left under it
   /* R88 · C — the cold set, from the shared predicate (coldClients) and the page's scope. */
   const coldList = coldData && !coldData.error ? retColdSorted(coldData, scope) : null;
   if (!coldList) retCold = false;
-  const q = retSearch.trim().toLowerCase();
-  const nameHit = (name) => !q || String(name || "").toLowerCase().includes(q);
   /* R64 · A2: the month window, applied to the SCOPED feed. The chip counts are computed first, from the
      whole scoped feed (and the search), so every chip says what it would show before it is pressed. */
   const monthKey = retMonthResolved();
@@ -9170,7 +9243,18 @@ async function reopenTask(id, repaint) {
 }
 /* R41 · F1: window.doneTask was the ✓ Done on a "Tasks due" drawer row and repainted that drawer. Both are
    gone; My Day's own tick (briefDone) and the case modal's (doneTaskInCase) are unchanged and are now the… */
-window.doneTaskInCase = function (taskId, caseId) { return markTaskDone(taskId, () => openCase(caseId)); };
+window.doneTaskInCase = function (taskId, caseId) {
+  const ticks = () => [...document.querySelectorAll('#tasks-inline [data-act="doneTaskInCase"]')];
+  const at = ticks().findIndex((b) => (b.getAttribute("data-args") || "").includes(JSON.stringify(taskId)));
+  return markTaskDone(taskId, async () => {
+    await openCase(caseId);
+    /* R155: the redraw put the cursor on "Advance to …", so a second Enter asked to move the stage. It goes to the
+       next open task, or to the Tasks heading when that was the last. */
+    if (!ROW_ONE() || window.matchMedia("(pointer: coarse)").matches || $("#modal-backdrop").classList.contains("hidden")) return;
+    const left = ticks(), to = left[Math.max(0, at)] || left[left.length - 1] || $("#case-tasks > h3");
+    if (to) { if (to.tagName === "H3") to.tabIndex = -1; to.focus({ preventScroll: true }); }
+  });
+};
 window.reopenTaskInCase = function (taskId, caseId) { return reopenTask(taskId, () => openCase(caseId)); };
 
 /* R17 · §3: INLINE TASK SNOOZE / DEFER Rescheduling a task meant opening the case, finding the row, editing
@@ -10101,6 +10185,30 @@ window.__todaySources = function () {   // R88 · A — for the harness: what th
     radarTotal, radarTail,
   };
 };
+/* R155: Done, Clear or Snooze on a row repaints My Day, and the pressed button went with it: focus fell to the
+   page body and the next Tab began at the top. The cursor stays on its control if that is still drawn; if not,
+   on its row when that still stands in its place, else on the next row (the one above at the foot), else on the
+   heading. Not on touch. Returns the step to run after the repaint, or null when the cursor was not in the list. */
+function briefKeepFocus(listEl) {
+  if (!ROW_ONE() || window.matchMedia("(pointer: coarse)").matches) return null;
+  const on = document.activeElement === document.body ? briefPressed : document.activeElement;
+  if (!on || !listEl.contains(on)) return null;
+  const rowsNow = () => [...listEl.querySelectorAll(".brief-row:not(.brief-subrow)")].filter((x) => isShown(x));
+  const first = (row) => [...row.querySelectorAll('a[href], button, [tabindex="0"]')].find((x) => isShown(x));
+  const keyOf = (el) => (el ? el.id || (el.dataset.act ? el.dataset.act + (el.dataset.args || "") : "") : "");
+  const rows = rowsNow(), at = rows.findIndex((x) => x.contains(on)), self = keyOf(on);
+  if (at < 0) return null;
+  const own = keyOf(first(rows[at])), near = rows.slice(at + 1).concat(rows.slice(0, at).reverse()).map((x) => keyOf(first(x))).filter(Boolean);
+  return () => {
+    const now = rowsNow(), heads = now.map(first);
+    const same = self && [...listEl.querySelectorAll("button, a, summary, select, input, [tabindex]")].find((x) => keyOf(x) === self && isShown(x));
+    const title = document.querySelector("#briefing-panel h3");
+    let to = same || (own && keyOf(heads[at]) === own ? heads[at] : null);
+    for (const k of near) { if (to) break; to = heads.find((x) => keyOf(x) === k) || null; }
+    if (!to && title) { title.tabIndex = -1; to = title; }
+    if (to) to.focus({ preventScroll: true });
+  };
+}
 function renderBriefing() {
   const items = todayMergedItems();
   const rows = groupBriefRows(items);
@@ -10152,7 +10260,7 @@ function renderBriefing() {
     html = rows.map(briefRowHtml).join("") + tailHtml;
     unfoldedRows = rows.length;
   }
-  const listEl = $("#briefing-list");
+  const listEl = $("#briefing-list"), refocus = briefKeepFocus(listEl);
   listEl.innerHTML = html;
   /* R88 · A — every quiet case in scope, not just the RADAR_CAP shown. R88 · fixer (10 D4): when the
      radar read failed (radarLast null) the total is UNKNOWN, not zero — the attribute is left off. */
@@ -10165,6 +10273,7 @@ function renderBriefing() {
   applyDashCage("briefing-list", unfoldedRows, "more rows");
   renderLeadsAcceptBar(lastBriefItems);   // R68 · B1 — the "accept all unambiguous leads" bar above the list (My Day's own leads)
   applyLeadAdvChoices();   // R12a K-1 — a lead_new row's select is the SAME control as the drawer's
+  if (refocus) refocus();
 }
 /* R68 · B1/M12: the bar above My Day. Shown only from TWO new enquiries up: "accept all" of one lead is the
    Accept button that is already on its row… */
@@ -10279,6 +10388,14 @@ async function briefCallOutcomeRun(taskId, caseId, outcome) {
   return !error;
 }
 /* R145 · P5: Log call from a client. One case, or one open case, is the answer; otherwise the adviser picks. */
+/* R155 · A15: and leaving the form unsaved goes back to that client (leaveModal), with the list row the client was
+   opened from still remembered for when the client is closed. */
+window.newCaseForClient = async (clientId) => {
+  const key = modalPrevKey;
+  await window.openCase(null, { clientId });
+  const f = /** @type {any} */ ($("#modal #case-form")), sel = $("#case-client-select");
+  if (f && !f.dataset.caseId && sel && sel.value === String(clientId)) f.nxFrom = { clientId, key };
+};
 window.clientLogCall = async function (clientId, caseId) {
   let target = caseId || null;
   if (!target) {
@@ -11907,7 +12024,7 @@ function boardApplyFold() {
     b.setAttribute("aria-expanded", String(!on)); b.textContent = on ? "›" : "‹";
     b.title = on ? `Open ${name}` : `Fold ${name} away`; b.setAttribute("aria-label", b.title);
   });
-  const any = cols.some((c) => c.classList.contains("is-folded")), wide = board.classList.contains("is-focused") ? "minmax(0, 1fr)" : "244px";
+  const any = cols.some((c) => c.classList.contains("is-folded")), wide = board.classList.contains("is-focused") ? "minmax(var(--col-min, 150px), 1fr)" : "244px";
   if (any) board.style.gridTemplateColumns = cols.map((c) => (c.classList.contains("is-folded") ? "44px" : wide)).join(" ");
   else board.style.removeProperty("grid-template-columns");
 }
@@ -12487,8 +12604,8 @@ async function loadPipeline() {
   // In a focused segment only that segment's stage columns render (wider, less scrolling).
   const stages = boardStageList(pipelineSegment);   // R87 · B2 — never a terminal column
   const board = $("#board");
-  // R87 · B2 — six live columns fit the board's width (is-focused = equal columns, no horizontal
-  // scroll); the free-scrolling 244px layout is kept only for a stage list wider than that.
+  // R87 · B2 — six live columns fit the board's width (is-focused = equal columns; no horizontal
+  // scroll from about 1280px up, R155); the free-scrolling 244px layout is kept only for a stage list wider than that.
   board.classList.toggle("is-focused", stages.length <= 6);
   board.style.setProperty("--ncols", stages.length);
   const segCases = filtered.filter((c) => stages.some(([k]) => k === c.stage));
@@ -16016,6 +16133,10 @@ function feeStatusCellHtml(c) {
      hover it, and the active one keeps the ▲/▼ it has always had. */
   const sortMark = (k) => (sk === k ? (sd > 0 ? " ▲" : " ▼") : "");
   const sortedByLabel = (allCols.find(([k]) => k === sk) || [null, sk])[1];
+  // R155 · F24 — a date column's direction is said in date words, not letters
+  const dateSort = ["updated_at", "completed_at", "rate_end_date", "erc_end_date", "expected_completion_date"].includes(sk);
+  const dirWord = dateSort ? (sd > 0 ? "Earliest first" : "Latest first") : sd > 0 ? "A→Z" : "Z→A";
+  const dirLong = dateSort ? dirWord.toLowerCase() : sd > 0 ? "A→Z / low to high" : "Z→A / high to low";
   const hidden = allCols.filter(([k]) => !cols.some(([c]) => c === k));
   const colsMode = pipeColsMode();
   /* R75 · B4a — the rules, said on the page (R87 · B3: inside the fold, with BOTH numbers computed —
@@ -16040,7 +16161,7 @@ function feeStatusCellHtml(c) {
       <div class="pipe-table-head-l">
         
         ${mobileCards ? "" : selectAllHtml({ id: "pipe-bulk-all", count: rows.length, ariaLabel: "Select all cases in this view" })}
-        <span class="pipe-sorted-by" id="pipe-sorted-by">Sorted by <strong>${esc(sortedByLabel || "—")}</strong> ${sd > 0 ? "(A→Z / low to high)" : "(Z→A / high to low)"}${mobileCards ? "" : " — click any column heading to change it"}</span>
+        <span class="pipe-sorted-by" id="pipe-sorted-by">Sorted by <strong>${esc(sortedByLabel || "—")}</strong> (${dirLong})${mobileCards ? "" : " — click any column heading to change it"}</span>
       </div>
       <div class="pipe-table-head-r">
         ${mobileCards ? "" : `<button type="button" class="btn btn-sm" id="pipe-cols-toggle" aria-pressed="${colsMode === "all"}" title="${colsMode === "all" ? "Go back to the nine columns this view is worked from." : `Show all ${allCols.length} columns, including the ${hidden.length} not in the default set. Remembered for next time.`}">${colsMode === "all" ? "◧ Key columns" : "⊞ All columns"}</button>`}
@@ -16057,7 +16178,7 @@ function feeStatusCellHtml(c) {
       <select id="pipe-mobile-sort" aria-label="Sort the case list">
         ${allCols.map(([k, l]) => `<option value="${k}"${sk === k ? " selected" : ""}>${esc(l)}</option>`).join("")}
       </select>
-      <button type="button" class="btn btn-sm" id="pipe-mobile-sortdir" title="${sd > 0 ? "Sorted A→Z / low to high — press to reverse" : "Sorted Z→A / high to low — press to reverse"}" aria-label="Reverse the sort order">${sd > 0 ? "▲ A→Z" : "▼ Z→A"}</button>
+      <button type="button" class="btn btn-sm" id="pipe-mobile-sortdir" title="Sorted ${dirLong} — press to reverse" aria-label="Reverse the sort order">${sd > 0 ? "▲" : "▼"} ${dirWord}</button>
     </div>` : ""}
     ${!rows.length ? emptyState({ headline: "No cases in this view." })
       : mobileCards ? `<div class="pipe-card-list" id="pipe-card-list">${rows.map((c) => {
@@ -16345,7 +16466,7 @@ let protScope = "mine", protFilter = "all";
    keystroke costs no query — and since R80 · A2 that is enforced by construction… */
 let protSearch = "";
 /* R88 · C: THE TOOLS ROW, FROM THE KIT. Rendered at load, before the scope/search wiring further down reaches
-   for #prot-search / #prot-scope-*: 🔍 search · Mine|Unassigned|All. */
+   for #prot-search / #prot-scope-*: 🔍 search · Mine|All|Unassigned (the Pipeline's order, R155). */
 (() => {
   const slot = $("#prot-tools");
   if (!slot) return;
@@ -16353,7 +16474,7 @@ let protSearch = "";
     id: "prot-tools",
     search: { id: "prot-search", placeholder: "Filter by client…", ariaLabel: "Filter protection rows by client name" },
     scope: {
-      value: "mine", options: ["mine", "unassigned", "all"], ariaLabel: "Whose protection cases to show",
+      value: "mine", options: ["mine", "all", "unassigned"], ariaLabel: "Whose protection cases to show",
       ids: { mine: "prot-scope-mine", unassigned: "prot-scope-unassigned", all: "prot-scope-all" },
     },
   });
@@ -16723,7 +16844,7 @@ function renderClawbackWindow(pre) {
   const nameOf = (r) => [r.clients && r.clients.first_name, r.clients && r.clients.last_name].filter(Boolean).join(" ") || "(client not on file)";
   const countEl = $("#prot-clawback-count");
   countEl.textContent = inWindow.length;
-  countEl.className = "badge " + (inWindow.length ? "amber" : "grey");
+  countEl.className = "count" + (inWindow.length ? " hot" : "");
   /* R87 · book · C5 — one line on the panel; the 60-word basis keeps its id inside the fold. */
   const clawLine = $("#prot-clawback-line");
   if (clawLine) clawLine.textContent = `Policies taken in the last ${CLAWBACK_MONTHS} months, where a lapse could still claw commission back. ${CLAWBACK_MONTHS} months is an assumption — check the provider's schedule.`;
@@ -17592,7 +17713,8 @@ function upgradeSelectToCombobox(selectEl, opts) {
       selectEl.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
-    input.addEventListener("focus", () => paint(""));
+    let quiet = false;   // R155: focus without dropping the list over the form; typing, a click or ↓ opens it
+    input.addEventListener("focus", () => { if (!quiet) paint(""); });
     input.addEventListener("mousedown", () => { if (!isOpen()) setTimeout(() => paint(input.value), 0); });
     input.addEventListener("input", () => {
       // Emptying the box means "nobody" — the same thing the empty option means.
@@ -17635,7 +17757,7 @@ function upgradeSelectToCombobox(selectEl, opts) {
     selectEl.addEventListener("change", sync);
 
     sync();
-    selectEl.__combo = { input, list, sync, wrap };
+    selectEl.__combo = { input, list, sync, wrap, focusQuiet: () => { quiet = true; try { input.focus(); } finally { quiet = false; } } };
     return selectEl.__combo;
   } catch (err) {
     // Degrade to the native select, whole and visible.
@@ -18257,11 +18379,7 @@ function caseHeaderModel(k) {
   /* R63 · H1c: WHICH open task this header calls "next". It used to be simply the first one, and on a case that has
      moved on that is routinely a step left over from an earlier stage: "Send DIP to client" on a case sitting at
      Offer. … */
-  const openTasks = tasks.filter((t) => !t.done_at);        // tasks are due-date ordered
-  const nextTask = openTasks.find((t) => !isStalePlaybookTask(t, c.stage)) || openTasks[0] || undefined;
-  const nextTaskStale = !!nextTask && isStalePlaybookTask(nextTask, c.stage);
-  const hadOpenTask = !!nextTask;
-  const taskOverdue = nextTask && nextTask.due_date && nextTask.due_date < todayStr;
+  const { openTasks, nextTask, nextTaskStale, taskOverdue } = caseNextTaskOf(tasks, c.stage);   // tasks are due-date ordered
   /* R12b · W-11: WHAT IS IN THE DIARY FOR THIS CASE. The soonest appointment still AHEAD of us; failing that, one
      earlier TODAY, because a case whose fact find was at nine this morning is a case somebody has to record an
      outcome on and a header that says nothing about it is the same silence this finding is about. "Next task" keeps
@@ -18276,7 +18394,7 @@ function caseHeaderModel(k) {
   const rateSoon = c.rate_end_date && !rateOverdue && (new Date(c.rate_end_date) - new Date(todayStr)) < 183 * 86400000;
   const nextStage = id ? nextStageFor(c.stage, c.case_kind) : null; // BUILD 7b — drives the modal's "Advance to…" button (hidden on terminal stages) · R15 · §5 skips exchange for PT
   return { clientName, identityChip, identityChipIsFallback, todayStr, openTasks, nextTask, nextTaskStale,
-    hadOpenTask, taskOverdue, apptNow, nextAppt, nextApptIsAhead, lastNote, noteSnip: caseNoteSnip, rateOverdue, rateSoon, nextStage };
+    taskOverdue, apptNow, nextAppt, nextApptIsAhead, lastNote, noteSnip: caseNoteSnip, rateOverdue, rateSoon, nextStage };
 }
 function renderCaseMoreFacts(k) {
   const { id, c } = k;
@@ -18323,9 +18441,28 @@ function caseKeyStatsHtml(k) {
         ${c.rate_percent != null || c.rate_end_date ? `<div class="cs-stat ${rateOverdue ? "cs-danger" : rateSoon ? "cs-warn" : ""}"><span class="cs-lbl">Rate${rateOverdue ? " — ended" : rateSoon ? " — <6mo" : ""}</span><span class="cs-val">${c.rate_percent != null ? c.rate_percent + "%" : "—"}${c.rate_end_date ? ` · ends ${fmtD(c.rate_end_date)}` : ""}</span></div>` : ""}
 `;
 }
+/* R155 · A4: the header's "Next task" and "Last note" lines, drawn here on open and again after a task or note is added. */
+function caseNextTaskOf(tasks, stage) {
+  const openTasks = tasks.filter((t) => !t.done_at);
+  const nextTask = openTasks.find((t) => !isStalePlaybookTask(t, stage)) || openTasks[0] || undefined;
+  return { openTasks, nextTask, nextTaskStale: !!nextTask && isStalePlaybookTask(nextTask, stage), taskOverdue: nextTask && nextTask.due_date && nextTask.due_date < localDateStr() };
+}
+function caseNextTaskHtml({ nextTask, nextTaskStale, taskOverdue }) {
+  return nextTask ? `<span class="${taskOverdue ? "cs-danger-txt" : ""}">${esc(nextTask.title)}${nextTask.due_date ? " · " + (taskOverdue ? "overdue " : "due ") + fmtD(nextTask.due_date) : ""}</span>${nextTaskStale ? ` <span class="cs-muted cs-task-stale" id="cs-task-stale" title="${esc(STALE_TASK_TIP)}">(from an earlier stage)</span>` : ""}` : '<span class="cs-muted">none open</span>';
+}
+function caseTaskAdded(k, task) {
+  // Due-date order with undated last, as the case's own read returns them; a moved call task replaces itself.
+  k.tasks = k.tasks.filter((t) => String(t.id) !== String(task.id)).concat(task).sort((a, b) => String(a.due_date || "9999").localeCompare(String(b.due_date || "9999")));
+  const el = $("#cs-task-val");
+  if (el) el.innerHTML = caseNextTaskHtml(caseNextTaskOf(k.tasks, k.c.stage));
+}
+function caseNoteAdded(body) {
+  const el = $("#cs-note-val");
+  if (el) el.innerHTML = `${esc(caseNoteSnip(body))} <span class="cs-muted">· just now</span>`;
+}
 /* R90 · B — the summary header: identity line, contact, objective, key stats, next task/appt/note. */
 function renderCaseSummary(k) {
-  const { id, c, caseDocs, caseFileN, caseFactFindN, caseFilesReadOk, caseFactFindReadOk, caseClient, filesOn, caseCare, sharedHtml, referrerName, clientName, identityChip, identityChipIsFallback, nextTask, nextTaskStale, taskOverdue, nextAppt, nextApptIsAhead, lastNote, noteSnip } = k;
+  const { id, c, caseDocs, caseFileN, caseFactFindN, caseFilesReadOk, caseFactFindReadOk, caseClient, filesOn, caseCare, sharedHtml, referrerName, clientName, identityChip, identityChipIsFallback, nextAppt, nextApptIsAhead, lastNote, noteSnip } = k;
   return id ? `
     <div class="case-summary">
       <div class="cs-top">
@@ -18354,7 +18491,7 @@ function renderCaseSummary(k) {
             ${c.referrer_client_id && referrerName
               ? `<span class="cs-referrer" id="cs-referrer" title="${esc(referrerName)} referred this client. Open their record to see everyone they have sent.">🤝 Referred by <a href="#" class="cs-referrer-link" data-client="${esc(c.referrer_client_id)}" ${actAttr("openClient", c.referrer_client_id)}>${esc(referrerName)}</a></span>` : ""}
           </div>
-          ${caseClient && (caseClient.phone || caseClient.email) ? `<div class="cs-contact">${caseClient.phone ? "📞 " + telLink(caseClient.phone) : ""}${caseClient.email ? "✉️ " + mailLink(caseClient.email) : ""}</div>` : ""}
+          ${caseClient && (caseClient.phone || caseClient.email) ? `<div class="cs-contact">${contactPairHtml(caseClient.phone ? "📞 " + telLink(caseClient.phone) : "")}${contactPairHtml(caseClient.email ? "✉️ " + mailLink(caseClient.email) : "")}</div>` : ""}
           
           ${!["completed", "not_proceeding"].includes(c.stage) || (c.objective && String(c.objective).trim()) ? objectiveLineHtml(c) : ""}
         </div>
@@ -18366,7 +18503,7 @@ function renderCaseSummary(k) {
       
       ${upliftLineHtml(c, "cs-uplift")}
       <div class="cs-lines">
-        <div class="cs-line"><span class="cs-lbl">Next task</span><span id="cs-task-val">${nextTask ? `<span class="${taskOverdue ? "cs-danger-txt" : ""}">${esc(nextTask.title)}${nextTask.due_date ? " · " + (taskOverdue ? "overdue " : "due ") + fmtD(nextTask.due_date) : ""}</span>${nextTaskStale ? ` <span class="cs-muted cs-task-stale" id="cs-task-stale" title="${esc(STALE_TASK_TIP)}">(from an earlier stage)</span>` : ""}` : '<span class="cs-muted">none open</span>'}</span></div>
+        <div class="cs-line"><span class="cs-lbl">Next task</span><span id="cs-task-val">${caseNextTaskHtml(k)}</span></div>
         ${nextAppt ? `<div class="cs-line" id="cs-appt-line"><span class="cs-lbl">${nextApptIsAhead ? "Next appointment" : "Earlier today"}</span><span id="cs-appt-val"><a href="#" class="cs-appt-link" data-appt="${esc(nextAppt.id)}" title="${esc(`Open this appointment${nextAppt.staff_id ? ` — ${staffName(nextAppt.staff_id)}` : ""}${nextAppt.location ? ` · ${nextAppt.location}` : ""}`)}" data-prevent ${actAttr("openApptFromCase", nextAppt.id, id)}>${esc(nextAppt.title || "Appointment")} · ${esc(apptWhenLabel(nextAppt))}${nextAppt.staff_id ? " · " + esc(staffName(nextAppt.staff_id)) : ""}</a>${apptOutcomeChipHtml(nextAppt.outcome)}</span></div>` : ""}
         <div class="cs-line"><span class="cs-lbl">Last note</span><span id="cs-note-val">${lastNote ? `${esc(noteSnip(lastNote.body))} <span class="cs-muted">· ${fmtAgo(lastNote.created_at)}</span>` : '<span class="cs-muted">no notes yet</span>'}</span></div>
       </div>
@@ -18578,6 +18715,7 @@ function caseKeptFolds(k) {
 /* R90 · B — the sticky action row (the R65 · L1 block). */
 function renderCaseStickyActions(k) {
   const { id, c, hasRetentionSuccessor, nextStage, csPhone, caseClient } = k;
+  const needsReason = ROW_ONE() && c.stage === "not_proceeding" && !c.lost_reason;   // R155: one solid button — the reason while it is missing, else Log call
   // R145 · P5: 📞 dials, as it does on every list row; Log call is the labelled button.
   const who = caseClient ? [caseClient.first_name, caseClient.last_name].filter(Boolean).join(" ") : "";
   const dialHtml = ROW_ONE() && caseClient && caseClient.phone
@@ -18590,10 +18728,10 @@ function renderCaseStickyActions(k) {
         
         ${c.stage === "completed" && c.rate_end_date && !hasRetentionSuccessor
           ? retentionToMeHtml(id, c) + `<button type="button" class="btn btn-retention" id="cs-retention-btn" title="Start retention case — create the follow-on case, the call task and a queued rate-end reminder" aria-label="Start retention case">${csPhone ? (retentionToMeHtml(id, c) ? "🔁" : "🔁 Retention") : "🔁 Start retention case"}</button>` : ""}
-        ${dialHtml}<button type="button" class="btn btn-primary cs-logcall-btn" id="cs-logcall-btn" title="Log call" aria-label="Log call">${ROW_ONE() ? "Log call" : csPhone ? "📞" : "📞 Log call"}</button>
+        ${dialHtml}<button type="button" class="btn ${needsReason ? "" : "btn-primary "}cs-logcall-btn" id="cs-logcall-btn" title="Log call" aria-label="Log call">${ROW_ONE() ? "Log call" : csPhone ? "📞" : "📞 Log call"}</button>
       </div>
       
-      ${caseActionBarHtml(c, c.stage, c.case_kind, { heroesActive: !nextStage, retentionOnBar: c.stage === "completed" && !!c.rate_end_date && !hasRetentionSuccessor, menuLeadHtml: `
+      ${caseActionBarHtml(c, c.stage, c.case_kind, { heroesActive: !nextStage && (!ROW_ONE() || c.stage !== "not_proceeding" || needsReason), retentionOnBar: c.stage === "completed" && !!c.rate_end_date && !hasRetentionSuccessor, menuLeadHtml: `
         
         
         <button type="button" class="btn btn-sm btn-ghost" id="cs-copy-link" title="Copy a link that opens this case">⧉ Copy link</button>
@@ -18612,7 +18750,7 @@ function renderCaseBanners(k) {
     ${id && c.stage === "not_proceeding" ? `<p class="panel-sub case-lost-banner" style="margin-top:-8px;color:var(--red);">🚫 Not proceeding${
         c.lost_reason ? ` — <strong>${esc(LOST_REASON_LABEL[c.lost_reason] || String(c.lost_reason).replace(/_/g, " "))}</strong>${c.lost_detail ? ": " + esc(c.lost_detail) : ""}`
         : lastNote ? ` — <span class="cs-muted">last note:</span> ${esc(noteSnip(lastNote.body))}`
-        : " — <span class=\"cs-muted\">no reason recorded.</span>"} <a href="#" class="t" style="text-decoration:underline;" title="Record or correct why this case did not proceed" ${actAttr("clickRecordReason")}>record reason</a></p>` : ""}
+        : " — <span class=\"cs-muted\">no reason recorded.</span>"}${ROW_ONE() ? "" : ` <a href="#" class="t" style="text-decoration:underline;" title="Record or correct why this case did not proceed" ${actAttr("clickRecordReason")}>record reason</a>`}</p>` : ""}
     ${c.nps_score != null ? `<p class="panel-sub" style="margin-top:-8px;">Client review score: <strong style="color:${c.nps_score >= 9 ? "var(--green)" : c.nps_score >= 7 ? "var(--amber)" : "var(--red)"};">${c.nps_score}/10</strong></p>` : ""}`;
 }
 /* R90 · B — Tasks: composer + list. */
@@ -19237,6 +19375,7 @@ function wireCaseNotes(k, prependCaseTlNote) {
       // R40 — in place, as before (no full modal re-render / scroll reset), but into the History
       // timeline that replaced the notes list. Newest-first, so it lands at the top.
       prependCaseTlNote(body, user.id);
+      caseNoteAdded(body);
       input.value = "";
       input.focus();
     } finally { noteBtn.disabled = false; }
@@ -19304,6 +19443,7 @@ function wireCaseTasks(k) {
         + taskAssigneeHtml(tid, assignee, "")
         + `<button class="btn btn-sm" aria-label="Mark task done" title="Mark task done" ${actAttr("doneTaskInCase", tid, id)}>✓</button>`;
       list.appendChild(row);
+      caseTaskAdded(k, { id: tid, title, due_date: due });
       toast(pickedDue
         ? `Task added — due ${fmtD(due)}`
         : dueRoll.rolled
@@ -19327,7 +19467,7 @@ function wireCaseTasks(k) {
   });
 }
 function buildCaseLogCallHooks(k, prependCaseTlNote) {
-  const { id, c, todayStr, hadOpenTask } = k;
+  const { id, c } = k;
   /* Log call (BUILD 2a): one action writes a "Call: " note + optional follow-up task R64 · A3 — the writes
      now live in logCallSave(); everything below is this MODAL's own repainting… */
   return {
@@ -19349,9 +19489,7 @@ function buildCaseLogCallHooks(k, prependCaseTlNote) {
           // R40 — the logged call lands at the top of the History timeline (it used to be prepended
           // to #notes-list, which no longer exists). Same optimistic insert as the note composer.
           prependCaseTlNote(noteBody, userId);
-          // Keep the summary "Last note" line current.
-          const noteVal = $("#cs-note-val");
-          if (noteVal) noteVal.innerHTML = `${esc(noteBody.length > 120 ? noteBody.slice(0, 120) + "…" : noteBody)} <span class="cs-muted">· just now</span>`;
+          caseNoteAdded(noteBody);
         },
         onTask: (task) => {
           const tlist = $("#tasks-inline");
@@ -19369,12 +19507,7 @@ function buildCaseLogCallHooks(k, prependCaseTlNote) {
               + `<button class="btn btn-sm" aria-label="Mark task done" title="Mark task done" ${actAttr("doneTaskInCase", tid, id)}>✓</button>`;
             tlist.appendChild(trow);
           }
-          // If there was no open task before, surface this one in the summary line.
-          const taskVal = $("#cs-task-val");
-          if (taskVal && !hadOpenTask) {
-            const tOverdue = task.due && task.due < todayStr;
-            taskVal.innerHTML = `<span class="${tOverdue ? "cs-danger-txt" : ""}">${esc(task.title)}${task.due ? " · " + (tOverdue ? "overdue " : "due ") + fmtD(task.due) : ""}</span>`;
-          }
+          caseTaskAdded(k, { id: task.id, title: task.title, due_date: task.due });
         },
   };
 }
@@ -19510,6 +19643,13 @@ function wireCaseActions(k, caseLogCallHooks) {
 /* R90 · B — stage entry: the opts a caller opened this case with. */
 function applyCaseOpenOpts(k) {
   const { id, opts, c } = k;
+  /* R155 · A12: a new case starts in the Client box (the property when the client is already filled in). openModal
+     focused the select the type-ahead then hid. Not on touch, where it would raise the keyboard (R146 · P6). */
+  if (!id && ROW_ONE() && !window.matchMedia("(pointer: coarse)").matches) {
+    const f = c.client_id ? [$("#case-prop-pick"), $("#case-prop-input")].find((x) => x && !x.classList.contains("hidden")) : $("#case-client-select-combo");
+    const combo = !c.client_id && $("#case-client-select") && $("#case-client-select").__combo;
+    if (combo) combo.focusQuiet(); else if (f) f.focus();
+  }
   /* Callers that opened this case to point at something specific. revealProtection (R5-34): the protection
      gate just refused a move — land on the field that unblocks it, highlighted… */
   if (id && (opts.revealProtection || opts.openDetails)) {
@@ -19558,6 +19698,7 @@ window.openCase = async function (id, opts = {}) {
   const loaded = await caseOpenLoad(id, openSeq);
   if (!loaded) return;
   if (loaded.abort) return loaded.ret;
+  if (!id && opts.clientId) loaded.c.client_id = opts.clientId;
   Object.assign(k, loaded);
   Object.assign(k, await caseOpenPicker(k));
   const side = caseOpenStartReads(k);
@@ -20716,7 +20857,10 @@ function renderClientSegments(searched, ctx, segs, cutoff) {
   const def = $("#client-seg-def");
   if (def) {
     const row = segs.find(([k]) => k === clientSegment);
-    const text = clientSegment === "cold" ? coldDef : (row ? row[2] : "");
+    /* R155 · A24: with the list on one adviser's book, "every client on the book" is not what is shown. */
+    const whose = ROW_ONE() && clientSegment === "all" && clientAdviser !== "all"
+      ? clientAdviser === "none" ? "Clients with no adviser." : ME && clientAdviser === ME.id ? "Your clients." : `${staffName(clientAdviser)}’s clients.` : "";
+    const text = whose || (clientSegment === "cold" ? coldDef : (row ? row[2] : ""));
     /* R73 · B5: "Every client on the book." over a list showing NO clients is the segment's definition read
        as a statement about what is on screen, and it contradicts the empty state two lines below it. */
     const shownN = searched.filter((c) => clientInSegment(c, clientSegment, ctx)).length;
@@ -22163,7 +22307,7 @@ window.openClient = async function (id, focus, attempted, presetCaseId) {
   $("#modal").innerHTML = `
     
     <h3>${id ? esc([c.first_name, c.last_name].filter(Boolean).join(" ") || "Client details") : "New client"}${id ? " " + careChipsHtml(c, { id: "client-care-chips" }) : ""}</h3>
-    ${id && (c.phone || c.email || (ROW_ONE() && cases.length)) ? `<p class="panel-sub client-contact-line" style="margin-top:-8px;display:flex;gap:16px;flex-wrap:wrap;"${ROW_ONE() && cases.length ? ' data-logcall="1"' : ""}>${clientContactLineHtml(c, ROW_ONE() && cases.length)}</p>` : ""}
+    ${id && (c.phone || c.email || ROW_ONE()) ? `<p class="panel-sub client-contact-line" style="margin-top:-8px;display:flex;gap:16px;flex-wrap:wrap;"${ROW_ONE() && cases.length ? ' data-logcall="1"' : ""}>${clientContactLineHtml(c, ROW_ONE() && cases.length)}</p>` : ""}
     ${lastContactHtml}
     ${advocacyHtml}
     
@@ -23150,7 +23294,7 @@ async function loadEmails() {
       <span class="badge ${smsBadge[s.status] || "grey"}">${esc(s.status)}</span>
       ${rowOneHtml(`${!settled && s.client_id && isBadContactError(s.error) ? `<button class="btn btn-sm btn-ghost" ${actAttr("fixContactOpen", "sms", s.id, s.client_id, s.to_phone)} title="This looks like a bad contact detail, not a one-off send failure">Fix contact</button>` : ""}
       ${failed ? `<button class="btn btn-sm" ${actAttr("retrySms", s.id)}>Retry</button>` : ""}
-      ${s.status === "queued" || failed ? `<button class="btn btn-sm btn-ghost sms-cancel" data-id="${esc(s.id)}" ${actAttr("cancelQueuedSms", s.id)} title="${failed ? "Stop retrying this one — it is marked cancelled and never sends" : "Stop this SMS before the 8:05am run picks it up — it never sends"}">Cancel</button>` : ""}`)}
+      ${s.status === "queued" || failed ? `<button class="btn btn-sm sms-cancel" data-id="${esc(s.id)}" ${actAttr("cancelQueuedSms", s.id)} title="${failed ? "Stop retrying this one — it is marked cancelled and never sends" : "Stop this SMS before the 8:05am run picks it up — it never sends"}">Cancel</button>` : ""}`)}
     </div>`;
   }).join("") : `<div class="empty">${smsStatusFilter !== "all" ? `No ${esc(smsStatusFilter)} SMS in the newest ${EMAIL_ROW_LIMIT} rows.` : "No SMS yet. They'll appear here once SMS automation runs or you send one."}</div>`);
   smsQ.wire();
@@ -23566,15 +23710,19 @@ async function runSms(silent) {
 }
 /* R13 · M-30: "Send SMS now" is the interactive SMS send: it flushes whatever is already queued, and a row
    can predate a suppression. So before the flush, look at who the queue is actually addressed to and name… */
-async function smsFlushSuppressionOk() {
+async function smsFlushOk() {
   try {
     const { data, error } = await db.from("sms_queue").select("id,client_id").eq("status", "queued");
-    if (error || !data || !data.length) return true;
+    if (error) throw error;
+    if (!data || !data.length) return true;
+    // R155: a text cannot be taken back, so the send asks once, as the email button beside it does. The
+    // suppression question below is that one question when it applies; the seam keeps the old, silent send.
+    const ask = () => ROW_ONE() ? askConfirm(`Send ${data.length} text${data.length === 1 ? "" : "s"} now?`, "Send") : true;
     // R85 · D9 — { fresh: true }: the answer gates the SMS flush (a send), so the flags are read live,
     // not off the session Book (Agent B's loadClientCare seam; ignored until it merges).
     const care = await loadClientCare(data.map((s) => s.client_id), { fresh: true });
     const hitIds = [...new Set(data.map((s) => s.client_id).filter((cid) => care[cid] && care[cid].suppress_automation))];
-    if (!hitIds.length) return true;
+    if (!hitIds.length) return ask();
     const { data: people } = await db.from("clients").select("id,first_name,last_name").in("id", hitIds);
     const names = (people || []).map((p) => [p.first_name, p.last_name].filter(Boolean).join(" ")).filter(Boolean);
     const n = data.filter((s) => hitIds.includes(s.client_id)).length;
@@ -23582,9 +23730,9 @@ async function smsFlushSuppressionOk() {
       + `${names.length ? ` (${names.join(", ")})` : ""}.\n\n`
       + `Those rows were queued before the suppression, so sending now WILL deliver them. `
       + `Cancel the individual rows in the list below instead if that is not what you want.\n\nSend the queue anyway?`));
-  } catch (e) { return true; }
+  } catch (e) { return ROW_ONE() ? askConfirm("Send the waiting texts now?", "Send") : true; }   // the queue could not be read: ask without the number
 }
-$("#run-sms-btn").addEventListener("click", async () => { if (await smsFlushSuppressionOk()) runSms(false); });
+$("#run-sms-btn").addEventListener("click", async () => { if (await smsFlushOk()) runSms(false); });
 /* R5-1 (critical): sending is no longer a side effect. process-emails v8 accepts `{queue_ids:[…]}`: given ids
    it sends ONLY those rows and skips the queueing RPCs entirely. */
 async function runAutomation(silent, opts) {
@@ -25305,7 +25453,7 @@ async function loadDataHealth() {
     /* H3, not H4: the page's own heading is the H2 in .page-head, and r73_system §A15 holds the app to never
        skipping a heading level. The panels below this wall are H3s too, which is right… */
     return `<h3 class="dh-band-h" data-band="${band}" title="${esc(why)}">${esc(title)}</h3>`
-      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`)).join("");
+      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`).replace(/ ([▾→])<\/div>/, ROW_ONE() ? "&nbsp;$1</div>" : " $1</div>")).join("");   // R155: the ▾ or → stays on its last word's line
   }).join("")
     + (dhCleanN ? `<div class="kpi dh-clean-toggle" id="dh-clean-toggle" role="button" tabindex="0" aria-expanded="false" data-n="${dhCleanN}" title="${dhCleanN} data-quality check${dhCleanN === 1 ? " has" : "s have"} nothing to fix, so ${dhCleanN === 1 ? "its tile is" : "their tiles are"} folded away. Click to show ${dhCleanN === 1 ? "it" : "them"} — the counts are unchanged, and the informational lists (documents, shared addresses, vulnerable, suppressed) are never folded."><div class="lbl" id="dh-clean-toggle-lbl">✓ ${dhCleanN} check${dhCleanN === 1 ? "" : "s"} clean ▸</div></div>` : "");
 
@@ -25513,7 +25661,7 @@ async function loadDataHealth() {
   const milestonePanel = `<div class="panel hidden" id="dh-milestone-panel">
     <h3>Cases missing an application/offer date</h3>
     
-    <p class="panel-sub">At application or offer with no <strong>submitted</strong> / <strong>offer issued</strong> date — Reports' funnel and velocity read these. Open each and set the date.</p>
+    <p class="panel-sub">At application or offer with no <strong>submitted</strong> / <strong>offer issued</strong> date — Reports' funnel and velocity read these.${ROW_ONE() ? "" : " Open each and set the date."}</p>
     ${noMilestoneDate.length ? noMilestoneDate.slice(0, DH_PANEL_CAP).map((c) => dhCaseRow(c, ROW_ONE() ? {
         // R147 · D1: the date is typed on the row, as an address or a rate-end date is.
         verbs: [], attrs: { fixRow: c.case_id },
@@ -25887,8 +26035,7 @@ async function dhInlineFixSave(btn) {
       try { await refreshOpenedClientStamp(clientId); } catch (_) { /* the guard is best-effort */ }
     }
     const cPanel = btn.closest(".panel");
-    const cRow = btn.closest(".row-item");
-    if (cRow) cRow.remove();
+    dhDropRow(btn);
     dhDecrementTile(cPanel);
     return toast(`Saved — ${name}: ${DH_FIX_LABEL[col] || col} set to ${raw}`);
   }
@@ -25920,10 +26067,22 @@ async function dhInlineFixSave(btn) {
     await refreshOpenedStamp(caseId);
   }
   const panel = btn.closest(".panel");
-  const row = btn.closest(".row-item");
-  if (row) row.remove();
+  dhDropRow(btn);
   dhDecrementTile(panel);
   toast(`Saved — ${name}: ${DH_FIX_LABEL[col] || col} set to ${said}`);
+}
+/* R155: the saved row leaves the list and the cursor goes to the box that has moved up into its place (the
+   last one left when it was at the foot), so a keyboard can work down the list without starting again from the
+   top of the page. Only if the person has not already gone somewhere else while the save was in flight. */
+function dhDropRow(btn) {
+  const row = btn.closest(".row-item"), panel = btn.closest(".panel");
+  if (!row) return;
+  const boxes = panel && matchMedia("(pointer: fine)").matches ? [...panel.querySelectorAll(".dh-fix-input")] : [];   // not on touch: it would raise the keyboard
+  const at = boxes.findIndex((x) => row.contains(x));
+  const here = document.activeElement === document.body || row.contains(document.activeElement);
+  row.remove();
+  const next = boxes[at + 1] || boxes[at - 1];
+  if (here && next) next.focus();
 }
 const DH_FIX_LABEL = {
   rate_end_date: "rate-end date", completed_at: "completion date",
@@ -26139,7 +26298,7 @@ function mergeFieldEmpty(f, v) {
 }
 function mergeFieldDisplay(f, v) {
   if (f === "sms_opt_out" || f === "marketing_opt_out") return v ? "Yes" : "No";
-  return mergeFieldEmpty(f, v) ? '<em class="u-muted">empty</em>' : esc(String(v));
+  return mergeFieldEmpty(f, v) ? '<em class="u-muted">empty</em>' : esc(f === "date_of_birth" ? fmtD(v) : String(v));
 }
 function fullClientName(c) {
   return [c.first_name, c.last_name].filter(Boolean).join(" ") || "(no name)";
@@ -26609,7 +26768,7 @@ async function renderTeamRoster() {
       </div>
       ${p.id === (ME && ME.id) ? rosterSelfContactHtml(p) : `<div class="team-contact">
         <input class="team-phone" type="tel" data-id="${esc(p.id)}" value="${esc(p.phone || "")}" placeholder="Phone" aria-label="Phone for ${esc(p.full_name || p.email || p.id)}">
-        <textarea class="team-signoff" rows="1" data-id="${esc(p.id)}" placeholder="Email sign-off" aria-label="Email sign-off for ${esc(p.full_name || p.email || p.id)}">${esc(p.email_signoff || "")}</textarea>
+        <textarea class="team-signoff" rows="${Math.min(4, Math.max(1, String(p.email_signoff || "").split("\n").length))}" data-id="${esc(p.id)}" placeholder="Email sign-off" aria-label="Email sign-off for ${esc(p.full_name || p.email || p.id)}">${esc(p.email_signoff || "")}</textarea>
       </div>`}
       <div class="team-deact hidden" data-deact="${esc(p.id)}"></div>
     </div>`;
@@ -26905,7 +27064,13 @@ function chatFit() {
   else document.documentElement.style.removeProperty("--vvh");
 }
 if (window.visualViewport) window.visualViewport.addEventListener("resize", chatFit);
-function chatClose() { chatDictateStop(); $("#assistant-drawer").classList.add("hidden"); chatFit(); }
+/** @type {any} */
+let chatOpener = null;
+function chatClose() {
+  chatDictateStop(); $("#assistant-drawer").classList.add("hidden"); chatFit();
+  const back = chatOpener && chatOpener !== document.body && chatOpener.isConnected && isShown(chatOpener) ? chatOpener : $("#assistant-fab");
+  chatOpener = null; if (back) back.focus();   // R155 · A16: back to whatever opened it
+}
 /* R116: dictation. The browser does the listening (Web Speech), so the button only shows where it exists. Words land
    in the box for the user to read and send — never sent on their own, because names are often misheard. */
 const ChatSR = /** @type {any} */ (window).SpeechRecognition || /** @type {any} */ (window).webkitSpeechRecognition;
@@ -26926,7 +27091,10 @@ function chatDictate() {
   chatRec = rec; mic.classList.add("on"); mic.setAttribute("aria-pressed", "true"); mic.setAttribute("aria-label", "Stop dictating");
 }
 window.askAI = function (prefill) {
-  $("#assistant-drawer").classList.remove("hidden");
+  const drawer = $("#assistant-drawer");
+  if (drawer.classList.contains("hidden")) chatOpener = document.activeElement;
+  drawer.tabIndex = -1;   // a click on the conversation keeps the keyboard in the drawer, so Escape is the drawer's
+  drawer.classList.remove("hidden");
   $("#chat-mic").classList.toggle("hidden", !(ChatSR && ROW_ONE()));
   chatFit();
   if (!chatSeeded) {
@@ -26934,7 +27102,7 @@ window.askAI = function (prefill) {
     const first = (((ME && ME.full_name) || (ME && ME.email)) || "there").split(/[\s@]/)[0];
     addChatBubble("ai", `Hi ${first}! I can look up clients, set up new clients and cases, update case details and stages, log calls, set reminders, add notes, queue template emails and draft replies. What do you need?`);
   }
-  $("#chat-input").value = prefill || "";
+  if (prefill || !ROW_ONE()) $("#chat-input").value = prefill || "";   // a half-typed question survives an Escape
   if (!(ROW_ONE() && window.matchMedia("(pointer: coarse)").matches)) $("#chat-input").focus();
 };
 async function sendChat() {
@@ -26977,6 +27145,12 @@ async function sendChat() {
 }
 $("#assistant-fab").addEventListener("click", () => askAI());
 $("#assistant-close").addEventListener("click", chatClose);
+/* R155 · A16: Escape closes the drawer — always from inside it, and from the page when no panel is in front. */
+document.addEventListener("keydown", (e) => {
+  const d = $("#assistant-drawer");
+  if (e.key !== "Escape" || e.defaultPrevented || d.classList.contains("hidden") || !(d.contains(document.activeElement) || !anyPanelOpen())) return;
+  e.preventDefault(); e.stopImmediatePropagation(); chatClose();
+});
 $("#chat-mic").addEventListener("click", chatDictate);
 $("#chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendChat(); });
 $("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); } });
@@ -26996,7 +27170,7 @@ function openOverlay(html, wire) {
     let done = false;
     // G1R-1 — the history entry this capture is being raised on. Back pops it; the popstate handler pushes it
     // straight back and cancels the capture…
-    const anchor = { state: history.state, hash: location.hash || pageHash(currentPage), finish: null };
+    const anchor = { state: history.state, hash: location.hash || pageHash(currentPage), y: window.scrollY, finish: null };
     const finish = (val) => {
       if (done) return;
       done = true;
@@ -27039,7 +27213,7 @@ function openOverlay(html, wire) {
         const first = f[0], last = f[f.length - 1];
         const cur = document.activeElement;
         if (!box.contains(cur)) { e.preventDefault(); first.focus(); }
-        else if (e.shiftKey && cur === first) { e.preventDefault(); last.focus(); }
+        else if (e.shiftKey && (cur === first || cur === box.querySelector("h3"))) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
       }
     };
@@ -27229,7 +27403,7 @@ function markRequiredFields(root) {
    every other modal keep the small panel, as does the harness seam. */
 const RECORD_TABS = [
   ["work", "Work", ["#case-tasks", "#note-compose", "#case-referrals", "#offer-diff", "#case-milestones", "#case-fold-checklist"]],
-  ["docs", "Documents", ["#case-fold-docs", "#case-fold-files"]],
+  ["docs", "Documents", ["#case-fold-docs", "#case-docs", "#case-fold-files"]],
   ["details", "Details", ["#case-fold-facts", "#case-sec-wrap", "details.case-details"]],
   ["history", "History", ["#case-history"]],
 ];
@@ -27406,6 +27580,22 @@ window.closeModal = function () {
     try { history.back(); } catch (e) { modalHistoryPopPending = false; }
   }
 };
+/* R155: Cancel, ✕, Escape or Back out of a new case started on a client record: the client comes back in its place,
+   cursor on "+ New case". The form stays up until the client is drawn, so the list behind never flashes past; if the
+   client cannot be read the form closes as it always did. */
+function leaveModal() {
+  const f = /** @type {any} */ ($("#modal #case-form")), from = f && f.nxFrom;
+  if (!from) { closeModal(); return; }
+  f.nxFrom = null;
+  if (closingFromPopstate) currentModal = null;   // Back took the entry: the client pushes its own
+  modalDiscarded = false; modalDiscardOk = false; modalSnapshot = modalFormState();
+  window.openClient(from.clientId).finally(() => {
+    if (f.isConnected) { if (!$("#modal-backdrop").classList.contains("hidden")) closeModal(); return; }
+    const btn = $("#client-newcase-btn"); if (!btn) return;
+    modalPrevKey = from.key; modalPrevFocus = focusTwin(from.key);
+    btn.focus();
+  });
+}
 // Log-call dirty guard (defect 14) — true when the case summary's inline Log-call panel is open and has
 // unsaved text. Saving the call (submitCall) always clears these fields before hiding the panel…
 function hasUnsavedLogCall() {
@@ -27466,7 +27656,7 @@ async function closeModalGuarded() {
   // R74 · B3 — the house dialog replaces confirm(DISCARD_PROMPT). Same predicate, same outcome:
   // "Keep editing" leaves the modal exactly as it was, "Discard changes" closes it.
   if (!modalDiscardOk && hasUnsavedModalEdits()) { if (!(await confirmDiscard("this record"))) return; modalDiscarded = true; }
-  closeModal();
+  leaveModal();
 }
 $("#modal-backdrop").addEventListener("click", (e) => { if (e.target === $("#modal-backdrop")) closeModalGuarded(); });
 document.addEventListener("keydown", (e) => {
@@ -27562,6 +27752,7 @@ const PALETTE_VERBS = [
   function openPalette() {
     if (!appVisible() || !backdrop.classList.contains("hidden")) return;
     backdrop.classList.remove("hidden");
+    if (ROW_ONE()) paletteAnchor = { state: history.state, hash: location.hash || pageHash(currentPage), y: window.scrollY, finish: () => closePalette(true) };
     input.value = "";
     /* What was resolved last time is shown at once, but only what the stored list still names, in its order:
        a list that has since emptied or changed hands (another user signed in on this tab) must not leave the
@@ -27636,7 +27827,7 @@ const PALETTE_VERBS = [
   }
   function closePalette(returnFocus) {
     if (backdrop.classList.contains("hidden")) return;
-    backdrop.classList.add("hidden");
+    backdrop.classList.add("hidden"); paletteAnchor = null;
     clearTimeout(debounceH);
     seq++;               // invalidate any in-flight query so it can't render after close
     flat = []; sel = -1;
@@ -27786,8 +27977,10 @@ const PALETTE_VERBS = [
       quick.classList.toggle("only-call", callOnly);
       // On a phone three buttons beside the name leave it eleven letters: they take the line under it instead.
       const narrow = window.innerWidth < 520;
-      r.style.flexWrap = on && narrow ? "wrap" : "";
-      quick.style.flexBasis = narrow ? "100%" : ""; quick.style.paddingLeft = narrow ? "34px" : "";
+      // R155 · F1: only a row that wraps. A lone Call stays beside the name; at 100% it squeezed the name to nothing.
+      const under = on && narrow;
+      r.style.flexWrap = under ? "wrap" : "";
+      quick.style.flexBasis = under ? "100%" : ""; quick.style.paddingLeft = under ? "34px" : "";
     });
     if (scroll && rows[sel]) rows[sel].scrollIntoView({ block: "nearest" });
   }
@@ -28011,6 +28204,6 @@ const PALETTE_VERBS = [
 
 /* R81 · A3: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_app = "r154";   // R89
+window.__nxTag_app = "r155";   // R89
 
 init();

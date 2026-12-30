@@ -98,6 +98,14 @@ const closeRec = async (p) => { await p.click("#modal .modal-close"); await p.wa
   const phRow = await ph.evaluate(() => { const r = document.querySelector("#palette-results .palette-row.sel"); const t = r.querySelector(".pr-title"); return { cut: t.scrollWidth > t.clientWidth, under: r.querySelector(".pr-quick").getBoundingClientRect().top >= r.querySelector(".pr-main").getBoundingClientRect().bottom - 1, spill: document.documentElement.scrollWidth > window.innerWidth }; });
   ok("B9 · on a phone the actions sit under the name, which is not cut short, and nothing spills", !phRow.cut && phRow.under && !phRow.spill, JSON.stringify(phRow));
 
+  // R155 · F1: B9 looked at the highlighted row only; on touch the other client rows keep a Call, which squeezed their names to nothing.
+  const tc = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  await tc.addInitScript(() => { window.__NEX_SKIP_TOUR = true; });
+  await tc.goto(ph.url().split("?")[0] + "?as=p4&scope=default"); await tc.waitForSelector("#briefing-list .brief-row"); await tc.waitForTimeout(900);
+  await tc.evaluate(() => document.getElementById("global-search-btn").click()); await tc.waitForTimeout(500); await tc.fill("#palette-input", "ash"); await tc.waitForTimeout(1200);
+  const others = await tc.evaluate(() => [...document.querySelectorAll("#palette-results .palette-row:not(.sel)")].filter((r) => r.querySelector(".pr-quick.only-call")).map((r) => Math.round(r.querySelector(".pr-main").getBoundingClientRect().width)));
+  ok("B10 · a client row that is not highlighted keeps its name beside the lone Call", others.length > 0 && others.every((w) => w > 100), JSON.stringify(others));
+
   console.log("C · the harness seam");
   const legacy = await boot(browser, "?as=p4");
   await legacy.evaluate((i) => window.openCase(i), ids.a); await legacy.waitForTimeout(1400); await legacy.click("#modal .modal-close"); await legacy.waitForTimeout(500);

@@ -497,9 +497,9 @@ function renderMonthReport(all, mv) {
      June's own card — one click away on the same picker — said 4 / £10,825. … */
   }).filter((r) => r.nSub || r.nDone || r.pDone);
   // Non-Owner: the per-adviser activity counts stay, the fee columns go.
-  const prevHead = `<th title="Completions recorded by this adviser in ${esc(monthLabel(prevMv))} — the month before the one selected.">Completed (${esc(prevLbl)})</th>${money ? `<th title="Fee value earned on those ${esc(monthLabel(prevMv))} completions.">Completed £ (${esc(prevLbl)})</th>` : ""}`;
+  const prevHead = `<th class="num" title="Completions recorded by this adviser in ${esc(monthLabel(prevMv))} — the month before the one selected.">Completed (${esc(prevLbl)})</th>${money ? `<th class="num" title="Fee value earned on those ${esc(monthLabel(prevMv))} completions.">Completed £ (${esc(prevLbl)})</th>` : ""}`;
   $("#month-advisers").innerHTML = rows.length ? `<div class="u-ox-auto"><table class="imp-table">
-    <tr><th>Adviser</th><th>Submitted</th>${money ? "<th>Proc £</th><th>Broker £</th><th>Sols £</th>" : ""}<th>Completed</th>${money ? '<th title="Value of fees earned on cases completed this month — whether or not those fees have been paid yet">Completed £ (earned)</th>' : ""}${prevHead}</tr>
+    <tr><th>Adviser</th><th class="num">Submitted</th>${money ? '<th class="num">Proc £</th><th class="num">Broker £</th><th class="num">Sols £</th>' : ""}<th class="num">Completed</th>${money ? '<th class="num" title="Value of fees earned on cases completed this month — whether or not those fees have been paid yet">Completed £ (earned)</th>' : ""}${prevHead}</tr>
     ${rows.map((r) => `<tr${r.nSub || r.nDone ? "" : ' class="stat-weak" title="No activity in this month — listed so the previous-month comparison column still totals that month\'s own report."'}><td><strong>${esc(r.name)}</strong></td><td class="num">${r.nSub}</td>${money ? `<td class="num">${fmtM(r.sProc)}</td><td class="num">${fmtM(r.sBrk)}</td><td class="num">${fmtM(r.sSol)}</td>` : ""}<td class="num">${r.nDone}</td>${money ? `<td class="num">${fmtM(r.dTot)}</td>` : ""}<td class="stat-weak num">${r.pDone}</td>${money ? `<td class="stat-weak num">${fmtM(r.pTot)}</td>` : ""}</tr>`).join("")}
   </table></div>
   <p class="panel-sub month-attrib u-m-8-0-0" id="month-advisers-attrib">${esc(ATTRIB_NOTE)} ${esc(prevLbl)} columns include advisers with nothing in ${esc(monthShortLabel(mv, false))}.</p>` : '<div class="empty">No submissions or completions recorded for this month.</div>';
@@ -703,7 +703,7 @@ async function renderAdoptionStrip() {
   const dormantPill = dormant ? ` <span class="count hot" id="report-adoption-dormant" data-n="${dormant}" title="These logins exist and have never been signed in to. Everything else on this row is therefore about a desk nobody has opened.">${dormant} never signed in</span>` : "";
   el.innerHTML = `<h4 class="adopt-h" id="report-adoption-h">Is anyone using it? <span class="count${activeN === rows.length ? "" : " hot"}">${activeN} of ${rows.length} active</span>${dormantPill}</h4>
     <div class="u-ox-auto"><table class="imp-table" id="report-adoption-table">
-      <tr><th>Person</th><th>Role</th><th title="${ADOPTION_ACTIVITY_SUPPORTED === true ? `Whether this login has ever signed in at all, and when it last did — read from the authentication service, not from anything recorded in this app.` : `The sign-in record could not be read just now, so this column says nothing about anybody.`}">Signed in</th><th title="The most recent change this person recorded in the change history, over the last ${ADOPTION_WINDOW_DAYS} days.">Last active</th><th title="How many different cases this person changed something on in the last ${ADOPTION_TOUCH_DAYS} days.">Cases touched (${ADOPTION_TOUCH_DAYS}d)</th><th title="Open tasks assigned to this person whose due date is already past.">Overdue tasks</th></tr>
+      <tr><th>Person</th><th>Role</th><th title="${ADOPTION_ACTIVITY_SUPPORTED === true ? `Whether this login has ever signed in at all, and when it last did — read from the authentication service, not from anything recorded in this app.` : `The sign-in record could not be read just now, so this column says nothing about anybody.`}">Signed in</th><th title="The most recent change this person recorded in the change history, over the last ${ADOPTION_WINDOW_DAYS} days.">Last active</th><th class="num" title="How many different cases this person changed something on in the last ${ADOPTION_TOUCH_DAYS} days.">Cases touched (${ADOPTION_TOUCH_DAYS}d)</th><th class="num" title="Open tasks assigned to this person whose due date is already past.">Overdue tasks</th></tr>
       ${rows.map((r) => `<tr class="adopt-row${r.last ? "" : " row-warn"}" data-staff="${esc(r.id)}">
         <td><strong>${esc(r.name)}</strong></td>
         <td>${esc(ROLE_LABEL[r.role] || r.role || "")}</td>
@@ -826,13 +826,13 @@ function renderThreadedPanels(all, mv, repAdvisers) {
   const advTargetCell = (a) => {
     const t = a.id ? Number(advTargets[a.id] || 0) : 0;
     // R74 · A2 — the dash means "no target set for this person", and now says so on hover.
-    if (!(t > 0)) return `<td class="adv-target-cell" data-pct="">${naDash(a.id ? `No monthly target is set for ${a.name} in Settings, so there is nothing to measure their earnings against. This is not 0% — it is not applicable.` : "This row is not a person with a target — it is the unassigned / off-team bucket.")}</td>`;
+    if (!(t > 0)) return `<td class="adv-target-cell num" data-pct="">${naDash(a.id ? `No monthly target is set for ${a.name} in Settings, so there is nothing to measure their earnings against. This is not 0% — it is not applicable.` : "This row is not a person with a target — it is the unassigned / off-team bucket.")}</td>`;
     const earned = Number(a.feeEarnedTotal) || 0;
     const pct = Math.round((earned / t) * 100);
     const color = pct >= 100 ? "var(--green)" : pct >= 60 ? "var(--amber)" : "var(--red)";
     const fill = Math.max(0, Math.min(100, pct));
     const title = `Fees earned (procuration + broker + solicitor) on ${a.name}'s completions in ${label} vs their monthly target — earned on completion, paid or not, so it matches the firm 'Fees earned vs target' bar above, not the cash 'Fees banked' column beside it.`;
-    return `<td class="adv-target-cell" data-pct="${pct}" title="${esc(title)}">${fmtM(earned)} / ${fmtM(t)} <span style="color:${color};font-weight:600;">${pct}%</span><div class="adv-target-bar" style="margin-top:3px;height:5px;border-radius:3px;background:var(--light);overflow:hidden;"><div style="width:${fill}%;height:100%;background:${color};"></div></div></td>`;
+    return `<td class="adv-target-cell num" data-pct="${pct}" title="${esc(title)}">${fmtM(earned)} / ${fmtM(t)} <span style="color:${color};font-weight:600;">${pct}%</span><div class="adv-target-bar" style="margin-top:3px;height:5px;border-radius:3px;background:var(--light);overflow:hidden;"><div style="width:${fill}%;height:100%;background:${color};"></div></div></td>`;
   };
   if (!money) { $("#report-advisers").innerHTML = ""; $("#report-scoreboard-scope").textContent = ""; }
   else {
@@ -867,29 +867,29 @@ function renderThreadedPanels(all, mv, repAdvisers) {
   const footTargetCell = (() => {
     let sumTargets = 0, sumEarned = 0;
     advRowsAll.forEach((a) => { const t = a.id ? Number(advTargets[a.id] || 0) : 0; if (t > 0) { sumTargets += t; sumEarned += Number(a.feeEarnedTotal) || 0; } });
-    if (!(sumTargets > 0)) return `<td class="adv-target-cell">—</td>`;
+    if (!(sumTargets > 0)) return `<td class="adv-target-cell num">—</td>`;
     const p = Math.round((sumEarned / sumTargets) * 100);
     const c = p >= 100 ? "var(--green)" : p >= 60 ? "var(--amber)" : "var(--red)";
-    return `<td class="adv-target-cell"><strong>${fmtM(sumEarned)} / ${fmtM(sumTargets)}</strong> <span style="color:${c};font-weight:600;">(${p}%)</span></td>`;
+    return `<td class="adv-target-cell num"><strong>${fmtM(sumEarned)} / ${fmtM(sumTargets)}</strong> <span style="color:${c};font-weight:600;">(${p}%)</span></td>`;
   })();
   $("#report-advisers").innerHTML = advRows.length ? `<table class="imp-table">
     
-    <tr><th>Adviser</th><th>Open</th><th>Completions</th><th title="Broker fees actually received this month, counted on the broker fee's own paid date. Payments dated in the future are excluded. ${esc(BASIS_CASH_MONTH)}">Fees banked</th><th title="Fees earned (procuration + broker + solicitor) on each adviser's completions this month (paid or not) versus their monthly target set in Settings — the same earned-on-completion basis as the firm 'Fees earned vs target' bar above, NOT the cash 'Fees banked' column beside it. Blank target = no target (shows —). (fees earned ÷ target · this month)">Target</th><th title="Broker fees this adviser has banked so far in ${ytdYear} — each fee counted on its own paid date, the same basis as the column beside it, widened to the whole year. (broker only · cash · YTD)">Banked ${ytdYear}</th><th title="Of the cases this adviser completed in ${esc(label)}, the share that ended with a protection policy taken. The count is in brackets — a month is a small sample and a single case can swing it. (policy taken ÷ completions · this month)">Attach (${esc(attachShort)})</th><th title="Mean days from case created to completed, over completions in the selected month only. The sample size is in brackets; fewer than 3 completions is greyed and should not be read as a ranking.">Avg days</th><th title="Completions per month over the last 6 calendar months. Every row shares one vertical scale (peak ${sparkMax}); the number is this month's value.">6-mo trend</th></tr>
+    <tr><th>Adviser</th><th class="num">Open</th><th class="num">Completions</th><th class="num" title="Broker fees actually received this month, counted on the broker fee's own paid date. Payments dated in the future are excluded. ${esc(BASIS_CASH_MONTH)}">Fees banked</th><th class="num" title="Fees earned (procuration + broker + solicitor) on each adviser's completions this month (paid or not) versus their monthly target set in Settings — the same earned-on-completion basis as the firm 'Fees earned vs target' bar above, NOT the cash 'Fees banked' column beside it. Blank target = no target (shows —). (fees earned ÷ target · this month)">Target</th><th class="num" title="Broker fees this adviser has banked so far in ${ytdYear} — each fee counted on its own paid date, the same basis as the column beside it, widened to the whole year. (broker only · cash · YTD)">Banked ${ytdYear}</th><th class="num" title="Of the cases this adviser completed in ${esc(label)}, the share that ended with a protection policy taken. The count is in brackets — a month is a small sample and a single case can swing it. (policy taken ÷ completions · this month)">Attach (${esc(attachShort)})</th><th class="num" title="Mean days from case created to completed, over completions in the selected month only. The sample size is in brackets; fewer than 3 completions is greyed and should not be read as a ranking.">Avg days</th><th title="Completions per month over the last 6 calendar months. Every row shares one vertical scale (peak ${sparkMax}); the number is this month's value.">6-mo trend</th></tr>
     ${advRows.map((a) => `<tr${a.offTeam ? ' class="row-warn"' : ""}>
       <td>${advName(a)}</td>
       <td class="num">${a.open}</td>
       <td class="num">${a.completions}</td>
       <td class="num">${fmtM(a.feesBanked)}</td>
       ${advTargetCell(a)}
-      <td${a.id && ytdById[a.id] == null ? ' class="stat-weak" title="Not covered by the server figure — this row has no active login."' : ""}>${a.id && ytdById[a.id] != null ? fmtM(ytdById[a.id]) : "—"}</td>
-      <td${a.attach == null ? ' class="stat-weak" title="No completions in this month, so there is nothing to attach a policy to."' : (a.completions < 3 ? ' class="stat-weak" title="Fewer than 3 completions — too small a sample to read as a ranking."' : "")}>${a.attach == null ? "—" : `${a.attach}% <span class="cs-muted">(${a.protTaken}/${a.completions})</span>`}</td>
+      <td class="num${a.id && ytdById[a.id] == null ? ' stat-weak" title="Not covered by the server figure — this row has no active login."' : '"'}>${a.id && ytdById[a.id] != null ? fmtM(ytdById[a.id]) : "—"}</td>
+      <td class="num${a.attach == null ? ' stat-weak" title="No completions in this month, so there is nothing to attach a policy to."' : (a.completions < 3 ? ' stat-weak" title="Fewer than 3 completions — too small a sample to read as a ranking."' : '"')}>${a.attach == null ? "—" : `${a.attach}% <span class="cs-muted">(${a.protTaken}/${a.completions})</span>`}</td>
       
-      <td>${advAvg(a)}</td>
+      <td class="num">${advAvg(a)}</td>
       <td title="${esc(a.trendTitle)}">${sparklineSvg(a.trend, sparkMax)} <span class="spark-now">${a.trend[a.trend.length - 1]}</span></td>
     </tr>`).join("")}
     <tr id="report-scoreboard-foot" class="scoreboard-foot">
       <td><strong>Total</strong></td>
-      <td><strong>${openSum}</strong></td>
+      <td class="num"><strong>${openSum}</strong></td>
       
       <td colspan="2"></td>
       ${footTargetCell}
@@ -993,15 +993,15 @@ function renderLeadSourcesPanel(all, mv) {
   };
   // Lead-source VOLUMES are operational and stay for everyone; the Revenue column is money.
   $("#report-sources").innerHTML = scoped.length ? `<table class="imp-table">
-    <tr><th>Source</th><th>Cases</th><th title="Still in the live pipeline — neither won nor lost, and excluded from Conversion">Live</th><th>Completed</th><th title="${esc(CONV_TH_TITLE)}">Conversion</th><th>Last lead</th>${money ? "<th>Revenue</th>" : ""}</tr>
+    <tr><th>Source</th><th class="num">Cases</th><th class="num" title="Still in the live pipeline — neither won nor lost, and excluded from Conversion">Live</th><th class="num">Completed</th><th class="num" title="${esc(CONV_TH_TITLE)}">Conversion</th><th>Last lead</th>${money ? '<th class="num">Revenue</th>' : ""}</tr>
     ${Object.entries(srcMap).sort((a, b) => b[1].cases - a[1].cases).map(([k, v]) => {
       const disp = displayOf(k, v);
       return `<tr>
       <td>${k === "(not set)" ? esc(disp) : `<button type="button" class="linkish" ${actAttr("reportGotoSearch", disp)} title="Open the pipeline filtered to ${esc(disp)}">${esc(disp)}</button>`}</td>
-      <td>${v.cases}</td>
-      <td>${v.live}</td>
-      <td>${v.completed}</td>
-      <td>${convCell(v.completed, v.lost)}</td>
+      <td class="num">${v.cases}</td>
+      <td class="num">${v.live}</td>
+      <td class="num">${v.completed}</td>
+      <td class="num">${convCell(v.completed, v.lost)}</td>
       <td>${fmtD(v.last)}</td>
       ${money ? `<td class="num">${fmtM(v.revenue)}</td>` : ""}
     </tr>`; }).join("")}
@@ -1067,15 +1067,15 @@ function renderLossesPanel(all, mv) {
   const advBits = (b) => Object.entries(b.byAdv).sort((x, y) => y[1] - x[1])
     .map(([n, k]) => `${esc(n)} ${k}`).join(" · ");
   $("#report-losses").innerHTML = `<table class="imp-table">
-    <tr><th>Reason</th><th>Cases</th><th title="Total loan value on the cases that stopped">Σ loan</th><th title="Fee value that was on those cases — proc + broker + sols. Never invoiced, never banked.">Σ fees lost<span class="money-basis">(earned · never billed)</span></th><th>By adviser</th></tr>
+    <tr><th>Reason</th><th class="num">Cases</th><th class="num" title="Total loan value on the cases that stopped">Σ loan</th><th class="num" title="Fee value that was on those cases — proc + broker + sols. Never invoiced, never banked.">Σ fees lost<span class="money-basis">(earned · never billed)</span></th><th>By adviser</th></tr>
     ${list.map((b) => `<tr${b.key ? "" : ' class="loss-unrecorded"'}>
       <td>${esc(b.label)}</td>
-      <td>${b.n}</td>
+      <td class="num">${b.n}</td>
       <td class="num">${fmtM(b.loan)}</td>
       <td class="num">${fmtM(b.fees)}</td>
       <td class="loss-advisers">${advBits(b)}</td>
     </tr>`).join("")}
-    <tr class="scoreboard-foot"><td><strong>Total</strong></td><td><strong>${tot.n}</strong></td><td class="num"><strong>${fmtM(tot.loan)}</strong></td><td class="num"><strong>${fmtM(tot.fees)}</strong></td><td></td></tr>
+    <tr class="scoreboard-foot"><td><strong>Total</strong></td><td class="num"><strong>${tot.n}</strong></td><td class="num"><strong>${fmtM(tot.loan)}</strong></td><td class="num"><strong>${fmtM(tot.fees)}</strong></td><td></td></tr>
   </table>`;
 }
 window.toggleLossesScope = function () {
@@ -1281,17 +1281,17 @@ function renderBusinessMix(all, yr) {
   const tot = list.reduce((s, a) => ({ doneN: s.doneN + a.doneN, doneFees: s.doneFees + a.doneFees, liveN: s.liveN + a.liveN, liveFees: s.liveFees + a.liveFees }),
     { doneN: 0, doneFees: 0, liveN: 0, liveFees: 0 });
   $("#report-mix").innerHTML = list.length ? `<table class="imp-table">
-    <tr><th>Case type</th><th>Completed YTD</th><th title="Broker fee on this type's YTD completions — earned, not necessarily paid">Fees YTD</th><th title="Fees YTD ÷ completed YTD">Avg fee</th><th>Live pipeline</th><th title="Broker fee on this type's live cases">Live fees</th><th title="Live fees ÷ live cases">Avg fee</th></tr>
+    <tr><th>Case type</th><th class="num">Completed YTD</th><th class="num" title="Broker fee on this type's YTD completions — earned, not necessarily paid">Fees YTD</th><th class="num" title="Fees YTD ÷ completed YTD">Avg fee</th><th class="num">Live pipeline</th><th class="num" title="Broker fee on this type's live cases">Live fees</th><th class="num" title="Live fees ÷ live cases">Avg fee</th></tr>
     ${list.map((a) => `<tr${a.kind ? "" : ' class="loss-unrecorded"'}>
       <td>${esc(kindLabel(a.kind))}</td>
-      <td>${a.doneN}</td>
+      <td class="num">${a.doneN}</td>
       <td class="num">${fmtM(a.doneFees)}</td>
       <td class="num">${avg(a.doneFees, a.doneN)}</td>
-      <td>${a.liveN}</td>
+      <td class="num">${a.liveN}</td>
       <td class="num">${fmtM(a.liveFees)}</td>
       <td class="num">${avg(a.liveFees, a.liveN)}</td>
     </tr>`).join("")}
-    <tr class="scoreboard-foot"><td><strong>Total</strong></td><td><strong>${tot.doneN}</strong></td><td class="num"><strong>${fmtM(tot.doneFees)}</strong></td><td class="num">${avg(tot.doneFees, tot.doneN)}</td><td><strong>${tot.liveN}</strong></td><td class="num"><strong>${fmtM(tot.liveFees)}</strong></td><td class="num">${avg(tot.liveFees, tot.liveN)}</td></tr>
+    <tr class="scoreboard-foot"><td><strong>Total</strong></td><td class="num"><strong>${tot.doneN}</strong></td><td class="num"><strong>${fmtM(tot.doneFees)}</strong></td><td class="num">${avg(tot.doneFees, tot.doneN)}</td><td class="num"><strong>${tot.liveN}</strong></td><td class="num"><strong>${fmtM(tot.liveFees)}</strong></td><td class="num">${avg(tot.liveFees, tot.liveN)}</td></tr>
   </table>` : '<div class="empty">No completed or live cases on the book yet.</div>';
   const csvBtn = $("#report-mix-csv");
   if (csvBtn) csvBtn.onclick = () => {
@@ -1407,11 +1407,11 @@ function renderPipelineMI(all, mv) {
   const stepCell = (num, den) => (num > den ? miCoverageClause(missMilestone) : stepPct(num, den));
   $("#report-mi-conversion").innerHTML = `
     <table class="imp-table">
-      <tr><th>Milestone</th><th>Cases</th><th title="Share reaching this milestone from the one before it">Step %</th></tr>
-      <tr><td>Created</td><td>${total}</td><td><span class="cs-muted">—</span></td></tr>
-      <tr><td>Reached application <span class="cs-muted">(submitted)</span></td><td>${reachedApp}</td><td>${stepCell(reachedApp, total)}</td></tr>
-      <tr><td>Reached offer <span class="cs-muted">(offer issued)</span></td><td>${reachedOffer}</td><td>${stepCell(reachedOffer, reachedApp)}</td></tr>
-      <tr><td>Completed</td><td>${reachedCompleted}</td><td>${stepCell(reachedCompleted, reachedOffer)}</td></tr>
+      <tr><th>Milestone</th><th class="num">Cases</th><th title="Share reaching this milestone from the one before it">Step %</th></tr>
+      <tr><td>Created</td><td class="num">${total}</td><td><span class="cs-muted">—</span></td></tr>
+      <tr><td>Reached application <span class="cs-muted">(submitted)</span></td><td class="num">${reachedApp}</td><td>${stepCell(reachedApp, total)}</td></tr>
+      <tr><td>Reached offer <span class="cs-muted">(offer issued)</span></td><td class="num">${reachedOffer}</td><td>${stepCell(reachedOffer, reachedApp)}</td></tr>
+      <tr><td>Completed</td><td class="num">${reachedCompleted}</td><td>${stepCell(reachedCompleted, reachedOffer)}</td></tr>
     </table>
     <p class="panel-sub u-m-6-0-0">From milestone dates, not stage-change history.</p>`;
 
@@ -1428,7 +1428,7 @@ function renderPipelineMI(all, mv) {
     { label: "Created → completion (total)", arr: vCreatedComp },
   ];
   $("#report-mi-velocity").innerHTML = `<table class="imp-table">
-    <tr><th>Transition</th><th title="Headline — robust to outliers">Median</th><th>Average</th><th>n</th></tr>
+    <tr><th>Transition</th><th class="num" title="Headline — robust to outliers">Median</th><th class="num">Average</th><th class="num">n</th></tr>
     ${vMetrics.map((m) => {
       const md = miMedian(m.arr), av = miMean(m.arr);
       /* R77 · A3: a velocity figure from n≤1 dated cases is one case wearing a median's clothes. Where the
@@ -1437,14 +1437,14 @@ function renderPipelineMI(all, mv) {
         return `<tr>
         <td>${m.label}</td>
         <td colspan="2">${miCoverageClause(missMilestone)}</td>
-        <td>${m.arr.length}</td>
+        <td class="num">${m.arr.length}</td>
       </tr>`;
       }
       return `<tr>
         <td>${m.label}</td>
-        <td>${md == null ? '<span class="cs-muted">—</span>' : `<strong>${md}d</strong>`}</td>
-        <td>${av == null ? '<span class="cs-muted">—</span>' : av + "d"}</td>
-        <td>${m.arr.length}</td>
+        <td class="num">${md == null ? '<span class="cs-muted">—</span>' : `<strong>${md}d</strong>`}</td>
+        <td class="num">${av == null ? '<span class="cs-muted">—</span>' : av + "d"}</td>
+        <td class="num">${m.arr.length}</td>
       </tr>`;
     }).join("")}
   </table>`;
@@ -1482,11 +1482,11 @@ function renderPipelineMI(all, mv) {
   $("#report-mi-forecast").innerHTML = `
     <p class="panel-sub" style="margin:0 0 6px;"><strong>${fmtM(liveFeeTotal)}</strong> of fees in the live pipeline, <strong>~${fmtM(weightedTotal)}</strong> weighted-expected to land. <span class="money-basis">${weightLabel}</span></p>
     <table class="imp-table">
-      <tr><th>Stage</th><th>Live £</th><th title="Completion likelihood">Weight</th><th>Expected £</th></tr>
+      <tr><th>Stage</th><th class="num">Live £</th><th class="num" title="Completion likelihood">Weight</th><th class="num">Expected £</th></tr>
       ${MI_LIVE_STAGES.map((s) => `<tr>
         <td>${STAGE_LABEL[s]}</td>
         <td class="num">${fmtM(liveFeeByStageFc[s])}</td>
-        <td>${Math.round(weightOf[s] * 100)}%</td>
+        <td class="num">${Math.round(weightOf[s] * 100)}%</td>
         <td class="num">${fmtM(liveFeeByStageFc[s] * weightOf[s])}</td>
       </tr>`).join("")}
     </table>`;
@@ -1592,14 +1592,14 @@ function renderMiScoreboard(all, mv) {
       ? ` <button type="button" class="linkish" id="report-mi-scoreboard-showall" ${actAttr("toggleScoreboardShowAll")}>Hide the ${miQuiet.length} empty row${miQuiet.length === 1 ? "" : "s"}</button>` : "";
   $("#report-mi-scoreboard-scope").innerHTML = `Live cases as of now; completed and fees written for ${esc(label)}; win rate and median cycle all-time. Sorted by fees written.${miQuietLine}`;
   $("#report-mi-scoreboard").innerHTML = boardRows.length ? `<table class="imp-table">
-    <tr><th>Adviser</th><th>Live</th><th title="Completed in ${esc(label)}">Completed</th><th title="Broker + proc fee on cases completed in ${esc(label)}">Fees written</th><th title="All-time completed ÷ (completed + not proceeding)">Win rate</th><th title="All-time median days, created → completed">Median cycle</th></tr>
+    <tr><th>Adviser</th><th class="num">Live</th><th class="num" title="Completed in ${esc(label)}">Completed</th><th class="num" title="Broker + proc fee on cases completed in ${esc(label)}">Fees written</th><th class="num" title="All-time completed ÷ (completed + not proceeding)">Win rate</th><th class="num" title="All-time median days, created → completed">Median cycle</th></tr>
     ${boardRows.map((a) => `<tr>
       <td><button type="button" class="linkish mi-drill mi-adv-link" data-mi-adv="${esc(a.key)}" title="Click to see the cases">${esc(a.name)}</button></td>
-      <td>${a.live}</td>
-      <td>${a.completedPeriod}</td>
+      <td class="num">${a.live}</td>
+      <td class="num">${a.completedPeriod}</td>
       <td class="num">${fmtM(a.feesPeriod)}</td>
-      <td>${a.winPct == null ? '<span class="cs-muted">—</span>' : (a.term < 5 ? `<span class="stat-weak" title="Fewer than 5 terminal cases — not a reliable rate">${a.winPct}% <span class="stat-n">(${a.term})</span></span>` : `${a.winPct}% <span class="cs-muted">(${a.term})</span>`)}</td>
-      <td>${a.medCycle == null ? '<span class="cs-muted">—</span>' : a.medCycle + "d"}</td>
+      <td class="num">${a.winPct == null ? '<span class="cs-muted">—</span>' : (a.term < 5 ? `<span class="stat-weak" title="Fewer than 5 terminal cases — not a reliable rate">${a.winPct}% <span class="stat-n">(${a.term})</span></span>` : `${a.winPct}% <span class="cs-muted">(${a.term})</span>`)}</td>
+      <td class="num">${a.medCycle == null ? '<span class="cs-muted">—</span>' : a.medCycle + "d"}</td>
     </tr>`).join("")}
   </table>` : '<div class="empty">No adviser activity yet.</div>';
   // Scoreboard adviser rows → that adviser's cases (all of them, live + terminal).
@@ -1651,7 +1651,7 @@ function miDrilldown(title, cases) {
   const nameOf = (c) => [c.clients && c.clients.first_name, c.clients && c.clients.last_name].filter(Boolean).join(" ") || "—";
   list.sort((a, b) => feeOf(b) - feeOf(a) || nameOf(a).localeCompare(nameOf(b)));
   const body = list.length ? `<table class="imp-table mi-drill-table">
-    <tr><th>Client</th><th>Stage</th><th>Adviser</th><th>Fee</th><th></th></tr>
+    <tr><th>Client</th><th>Stage</th><th>Adviser</th><th class="num">Fee</th><th></th></tr>
     ${list.map((c) => `<tr>
       <td>${esc(nameOf(c))}</td>
       <td>${esc(STAGE_LABEL[c.stage] || c.stage)}</td>
@@ -2281,9 +2281,9 @@ function renderBookIntroducers(c) {
   });
   // Introducer referral VOLUMES stay for everyone; the Revenue column is Owner-only in the UI.
   $("#report-introducers").innerHTML = Object.keys(iMap).length
-    ? `<table class="imp-table"><tr><th>Introducer</th><th>Cases</th><th title="Still in the live pipeline — neither won nor lost, and excluded from Conversion">Live</th><th>Completed</th><th title="${esc(CONV_TH_TITLE)}">Conversion</th><th>Last referral</th>${money ? `<th title="Fee value earned on this introducer's completed cases, all time. Not scoped to the month picker, and not cash — some of it may still be unpaid.">Revenue</th>` : ""}</tr>` +
+    ? `<table class="imp-table"><tr><th>Introducer</th><th class="num">Cases</th><th class="num" title="Still in the live pipeline — neither won nor lost, and excluded from Conversion">Live</th><th class="num">Completed</th><th class="num" title="${esc(CONV_TH_TITLE)}">Conversion</th><th>Last referral</th>${money ? `<th class="num" title="Fee value earned on this introducer's completed cases, all time. Not scoped to the month picker, and not cash — some of it may still be unpaid.">Revenue</th>` : ""}</tr>` +
       Object.entries(iMap).sort((a, b) => b[1].total - a[1].total)
-        .map(([k, v]) => `<tr><td><button type="button" class="linkish" ${actAttr("reportGotoSearch", k)} title="Open the pipeline filtered to ${esc(k)}">${esc(k)}</button></td><td>${v.total}</td><td>${v.live}</td><td>${v.done}</td><td>${convCell(v.done, v.lost)}</td><td>${fmtD(v.last)}</td>${money ? `<td class="num">${fmtM(v.revenue)}</td>` : ""}</tr>`).join("") + `</table>`
+        .map(([k, v]) => `<tr><td><button type="button" class="linkish" ${actAttr("reportGotoSearch", k)} title="Open the pipeline filtered to ${esc(k)}">${esc(k)}</button></td><td class="num">${v.total}</td><td class="num">${v.live}</td><td class="num">${v.done}</td><td class="num">${convCell(v.done, v.lost)}</td><td>${fmtD(v.last)}</td>${money ? `<td class="num">${fmtM(v.revenue)}</td>` : ""}</tr>`).join("") + `</table>`
       // R5-17: the Revenue basis sits UNDER the table rather than in the column head: this panel shares a
       // two-column grid with the completions chart…
       + (money ? `<p class="panel-sub u-m-8-0-0">Revenue ${esc(BASIS_INTRO_REV)} — fee value on completed cases, paid or not.</p>` : "")
@@ -3182,6 +3182,8 @@ async function renderReferralsOut(all, mv) {
         + `Status is what somebody set on the case afterwards: <em>Referred</em> means nobody has come back yet. `
         + `No money on this panel — the firm's share of a referral is not held anywhere in this system — so it is visible to everyone.</p>` });
   }
+  const refCsv = $("#report-ref-csv");   // R155: with nothing to export it was still offered, and pressing it did nothing (or re-exported the month before)
+  if (refCsv) refCsv.disabled = !scoped.length;
   if (!scoped.length) {
     groupsEl.innerHTML = `<div class="empty">No referrals recorded in ${esc(label)}${refOutScope === "mine" ? " against your name" : ""}. Referrals are recorded from a case — the “Refer for …” actions on the case screen.</div>`;
     listEl.innerHTML = "";
@@ -3272,10 +3274,10 @@ function renderReportExtras(rep) {
   if (panel) panel.classList.remove("hidden");
   const ltv = Array.isArray(rep.client_ltv) ? rep.client_ltv : [];
   $("#report-ltv").innerHTML = ltv.length ? `<table class="imp-table">
-    <tr><th>Name</th><th>Cases</th><th>LTV</th></tr>
+    <tr><th>Name</th><th class="num">Cases</th><th class="num">LTV</th></tr>
     ${ltv.map((c) => `<tr>
       <td><button class="btn btn-sm" ${actAttr("openClient", c.client_id)}>${esc(c.name)}</button></td>
-      <td>${c.cases ?? 0}</td>
+      <td class="num">${c.cases ?? 0}</td>
       <td class="num">${fmtM(c.ltv)}</td>
     </tr>`).join("")}
   </table>` : '<div class="empty">No completed revenue yet.</div>';
@@ -3590,7 +3592,7 @@ function renderRateEndBook(all) {
     const open = rateEndOpen.has(b.key);
     const head = `<tr class="rb-bucket-row${open ? " is-open" : ""}" ${actAttr("toggleRateBucket", b.key)} title="${b.n ? "Show the cases behind this bucket" : "No maturities in this bucket"}">
       <td><span class="rb-caret">${b.n ? (open ? "▾" : "▸") : "·"}</span> <strong>${esc(b.label)}</strong> <span class="cs-muted">${esc(fmtD(b.from))} – ${esc(fmtD(b.to))}</span></td>
-      <td>${b.n}</td>
+      <td class="num">${b.n}</td>
       <td class="num">${fmtM(b.loan)}</td>
       <td class="num">${fmtM(b.fee)}</td>
       <td class="num">${fmtM(b.fee)} <span class="cs-muted rb-proxy" title="Last fee earned on the same mortgage, used as a proxy — not a forecast.">proxy</span>${b.noFee ? `<div class="s">${b.noFee} with no fee recorded</div>` : ""}</td>
@@ -3611,9 +3613,9 @@ function renderRateEndBook(all) {
     }).join("");
   }).join("");
   $("#report-rateend-table").innerHTML = `<div class="u-ox-auto"><table class="imp-table rb-table" id="rateend-table">
-    <tr><th>Maturing in</th><th>Cases</th><th>Loan balance</th><th>Last fee earned</th><th title="The last fee earned on the same mortgage, used as a proxy for what a renewal would earn.">Expected fee (proxy)</th></tr>
+    <tr><th>Maturing in</th><th class="num">Cases</th><th class="num">Loan balance</th><th class="num">Last fee earned</th><th class="num" title="The last fee earned on the same mortgage, used as a proxy for what a renewal would earn.">Expected fee (proxy)</th></tr>
     ${rows}
-    <tr class="rb-total-row"><td><strong>Next 24 months</strong></td><td><strong>${m.n}</strong></td><td class="num"><strong>${fmtM(m.loan)}</strong></td><td class="num"><strong>${fmtM(m.fee)}</strong></td><td class="num"><strong>${fmtM(m.fee)}</strong></td></tr>
+    <tr class="rb-total-row"><td><strong>Next 24 months</strong></td><td class="num"><strong>${m.n}</strong></td><td class="num"><strong>${fmtM(m.loan)}</strong></td><td class="num"><strong>${fmtM(m.fee)}</strong></td><td class="num"><strong>${fmtM(m.fee)}</strong></td></tr>
   </table></div>`;
 
   const rec = rateEndRecoverModel(all);
@@ -5130,4 +5132,4 @@ async function r44ConfirmTicked() {
 
 /* R81 · A3 — deploy handshake stamp. Every round that edits ANY of index.html / core.js /
    reports-money.js / app.js bumps the tag IN ALL FOUR PLACES (see nxCheckBuildTags in app.js). */
-window.__nxTag_reportsmoney = "r154";   // R89
+window.__nxTag_reportsmoney = "r155";   // R89

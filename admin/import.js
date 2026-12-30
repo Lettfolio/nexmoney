@@ -697,7 +697,7 @@ function renderImportPreview() {
       <div class="board-scroll-wrap board-scroll-wrap--table">
       <div id="imp-scroll" class="u-ox-auto">
       <table class="imp-table has-bulk imp-review-table" id="imp-review-table">
-        <tr><th class="bulk-col"><input type="checkbox" id="imp-all" checked aria-label="Tick or untick every row"></th><th class="stick-col">Client</th><th>Email</th><th>Phone</th><th>Property</th><th>Match</th><th>Stage</th><th>Lender</th><th>Rate</th><th>Rate ends</th><th>ERC ends</th><th>Completed</th><th>Fee</th></tr>
+        <tr><th class="bulk-col"><input type="checkbox" id="imp-all" aria-label="Tick or untick every row"></th><th class="stick-col">Client</th><th>Email</th><th>Phone</th><th>Property</th><th>Match</th><th>Stage</th><th>Lender</th><th>Rate</th><th>Rate ends</th><th>ERC ends</th><th>Completed</th><th>Fee</th></tr>
         ${importRows.map((r, i) => `
         <tr>
           <td class="bulk-col"><input type="checkbox" class="imp-row" data-i="${i}" ${impRowFlagged(r) ? "" : "checked"}></td>
@@ -729,6 +729,15 @@ function renderImportPreview() {
     </div>`;
   wireTableHScroll("imp-scroll");
   $("#imp-all").onchange = (e) => document.querySelectorAll(".imp-row").forEach((c) => (c.checked = e.target.checked));
+  /* R155: the heading box says what the rows say. Rows change by hand and by Confirm / Attach / an edited cell,
+     so it is re-read after any of those has run rather than from each of them. */
+  const impSyncAll = () => {
+    const all = $("#imp-all"); if (!all) return;
+    const rows = [...document.querySelectorAll(".imp-row")], n = rows.filter((c) => c.checked).length;
+    all.checked = rows.length > 0 && n === rows.length; all.indeterminate = n > 0 && n < rows.length;
+  };
+  ["click", "change", "focusout"].forEach((ev) => $("#imp-review-table").addEventListener(ev, () => setTimeout(impSyncAll, 0)));
+  impSyncAll();
   $("#imp-assign-me").onchange = (e) => { importAssignToMe = e.target.checked; };
   $("#import-save-btn").onclick = runImport;
   /* R33 · K3 — fold/unfold the rules paragraph. The first fold is what records the preference;
@@ -2329,4 +2338,4 @@ window.__rev = {
 
 /* R90 · F: deploy handshake stamp. Every round that edits ANY of index.html / core.js / reports-money.js /
    diary.js / import.js / vault.js / app.js bumps the tag IN ALL SEVEN PLACES. */
-window.__nxTag_import = "r154";   // R89 — the CTO bumps all seven together at each gate
+window.__nxTag_import = "r155";   // R89 — the CTO bumps all seven together at each gate
