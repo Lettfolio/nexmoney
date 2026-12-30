@@ -7720,13 +7720,15 @@ function rateEndOutcomeTally(feed, extras, o) {
   }
   const sinceMs = Date.now() - RATE_OUTCOME_WINDOW_DAYS * 86400000;
   const counts = { retained: 0, renewed_elsewhere: 0, sold: 0, none: 0 };
+  const shown = { ...counts }, hit = opts.nameHit || (() => true);   // R155: the chips count what the search leaves, like the window chips; the fold keeps the whole scope
+  const add = (k, name) => { counts[k]++; if (hit(name)) shown[k]++; };
   const seen = new Set();
   // (a) ended rates still carrying their maturity date, inside the 12-month window.
   (feed.rows || []).forEach((a) => {
     if (!rateErcEnded(a) || a.days_to_rate_end < -RATE_OUTCOME_WINDOW_DAYS) return;
     if (seen.has(a.case_id)) return;
     seen.add(a.case_id);
-    counts[rateEndOutcomeOf(a, extras).key]++;
+    add(rateEndOutcomeOf(a, extras).key, a.client_name);
   });
   // (b) outcomes RECORDED in the same window on cases that have since left the feed.
   Object.keys((extras && extras.outcomes) || {}).forEach((cid) => {
@@ -7737,7 +7739,7 @@ function rateEndOutcomeTally(feed, extras, o) {
     if (!c) return;                                   // outside the rows this page read — no scope to test
     if (scope !== "all" && !rateAlertInScope({ case_id: cid }, scope, caseAdviser)) return;
     seen.add(cid);
-    counts[extras.retained && extras.retained.has(cid) ? "retained" : rec.kind]++;
+    add(extras.retained && extras.retained.has(cid) ? "retained" : rec.kind, [c.clients?.first_name, c.clients?.last_name].filter(Boolean).join(" "));
   });
   const total = counts.retained + counts.renewed_elsewhere + counts.sold + counts.none;
   /* R75 · B2: £ AT RISK is the sum of the LOAN on the no-outcome cases, from the money the feed already
@@ -7764,7 +7766,7 @@ function rateEndOutcomeTally(feed, extras, o) {
       + (scope === "mine" ? `<p>Switch to All above for the firm.</p>` : "")
       + `</div>`;
   }
-  return { error: null, counts, total, money, atRisk, atRiskRows, atRiskUnpriced };
+  return { error: null, counts, shown, total, money, atRisk, atRiskRows, atRiskUnpriced };
 }
 
 /* ONE ROW of Today's Rate & ERC drawer. The round-6-to-round-35 markup, moved rather than rewritten. R88 · C
@@ -8344,8 +8346,8 @@ function renderRetSegs(counts) {
   const wrap = $("#ret-month-chips");
   if (!wrap) return;
   const c = counts || {};
-  const cur = retActiveSeg();
-  const oc = (c.outcomes && c.outcomes.counts) || null;
+  const cur = retActiveSeg(), was = $("#ret-segs") ? $("#ret-segs").scrollLeft : 0;
+  const oc = (c.outcomes && c.outcomes.shown) || null;
   const chips = RET_MONTHS.map(([k, label, tip]) => ({
     key: k, label, title: tip, cls: "ret-month-chip", count: c.month && c.month[k] != null ? c.month[k] : null, active: k === cur,
     /* the old readers' key, and the R87 fold (three windows hidden unless picked) */
@@ -8359,6 +8361,13 @@ function renderRetSegs(counts) {
     title: `Clients nobody has contacted in ${clientQuietMonths()} months — the Clients page's cold segment, the same definition. Soonest rate end first.`,
   }]);
   wrap.innerHTML = segmentChipsHtml({ id: "ret-segs", ariaLabel: "Which retention list to show", chips });
+  /* R155: where the strip scrolls sideways (phone, tablet) the pressed chip is brought into view, clear of the 40px fade. */
+  const strip = $("#ret-segs"), on = strip.querySelector(".seg-btn.active");
+  strip.scrollLeft = was;
+  if (on && strip.clientWidth && strip.scrollWidth > strip.clientWidth + 2) {
+    const r = on.getBoundingClientRect(), s = strip.getBoundingClientRect();
+    if (r.left < s.left || r.right > s.right - 40) strip.scrollLeft += (r.left + r.width / 2) - (s.left + s.width / 2);
+  }
   wrap.onclick = (e) => {
     const b = e.target.closest(".seg-btn");
     if (!b) return;
@@ -8372,7 +8381,7 @@ function renderRetSegs(counts) {
     if (b.classList.contains("ret-outcome-chip")) {
       if (retOutcomeFilter !== k && !Number(b.dataset.n)) {
         renderRetSegs(counts);   // undo the kit's optimistic press — nothing was chosen
-        return toast("Nothing has been recorded under that outcome in the last 12 months — there is nothing to show.");
+        return toast(retSearch.trim() ? "Nothing under that outcome matches the search." : "Nothing has been recorded under that outcome in the last 12 months — there is nothing to show.");
       }
       retOutcomeFilter = retOutcomeFilter === k ? "" : k;
       retCold = false;
@@ -8597,13 +8606,13 @@ async function loadRetentionRates(scope) {
   const outcomeExtras = { retained: retainedSourceIds(cases), outcomes: (outcomeNotes && outcomeNotes.map) || {}, error: outcomeNotes && outcomeNotes.error };
   const casesById = {};
   (cases || []).forEach((c) => { if (c && c.id) casesById[c.id] = c; });
-  const tally = rateEndOutcomeTally(feed, outcomeExtras, { scope, caseAdviser: feed.caseAdviser, casesById });
+  const q = retSearch.trim().toLowerCase();
+  const nameHit = (name) => !q || String(name || "").toLowerCase().includes(q);
+  const tally = rateEndOutcomeTally(feed, outcomeExtras, { scope, caseAdviser: feed.caseAdviser, casesById, nameHit });
   if (retOutcomeFilter && !(tally.counts && tally.counts[retOutcomeFilter])) retOutcomeFilter = "";   // nothing left under it
   /* R88 · C — the cold set, from the shared predicate (coldClients) and the page's scope. */
   const coldList = coldData && !coldData.error ? retColdSorted(coldData, scope) : null;
   if (!coldList) retCold = false;
-  const q = retSearch.trim().toLowerCase();
-  const nameHit = (name) => !q || String(name || "").toLowerCase().includes(q);
   /* R64 · A2: the month window, applied to the SCOPED feed. The chip counts are computed first, from the
      whole scoped feed (and the search), so every chip says what it would show before it is pressed. */
   const monthKey = retMonthResolved();
@@ -11941,7 +11950,7 @@ function boardApplyFold() {
     b.setAttribute("aria-expanded", String(!on)); b.textContent = on ? "›" : "‹";
     b.title = on ? `Open ${name}` : `Fold ${name} away`; b.setAttribute("aria-label", b.title);
   });
-  const any = cols.some((c) => c.classList.contains("is-folded")), wide = board.classList.contains("is-focused") ? "minmax(0, 1fr)" : "244px";
+  const any = cols.some((c) => c.classList.contains("is-folded")), wide = board.classList.contains("is-focused") ? "minmax(var(--col-min, 150px), 1fr)" : "244px";
   if (any) board.style.gridTemplateColumns = cols.map((c) => (c.classList.contains("is-folded") ? "44px" : wide)).join(" ");
   else board.style.removeProperty("grid-template-columns");
 }
@@ -12521,8 +12530,8 @@ async function loadPipeline() {
   // In a focused segment only that segment's stage columns render (wider, less scrolling).
   const stages = boardStageList(pipelineSegment);   // R87 · B2 — never a terminal column
   const board = $("#board");
-  // R87 · B2 — six live columns fit the board's width (is-focused = equal columns, no horizontal
-  // scroll); the free-scrolling 244px layout is kept only for a stage list wider than that.
+  // R87 · B2 — six live columns fit the board's width (is-focused = equal columns; no horizontal
+  // scroll from about 1280px up, R155); the free-scrolling 244px layout is kept only for a stage list wider than that.
   board.classList.toggle("is-focused", stages.length <= 6);
   board.style.setProperty("--ncols", stages.length);
   const segCases = filtered.filter((c) => stages.some(([k]) => k === c.stage));
@@ -16050,6 +16059,10 @@ function feeStatusCellHtml(c) {
      hover it, and the active one keeps the ▲/▼ it has always had. */
   const sortMark = (k) => (sk === k ? (sd > 0 ? " ▲" : " ▼") : "");
   const sortedByLabel = (allCols.find(([k]) => k === sk) || [null, sk])[1];
+  // R155 · F24 — a date column's direction is said in date words, not letters
+  const dateSort = ["updated_at", "completed_at", "rate_end_date", "erc_end_date", "expected_completion_date"].includes(sk);
+  const dirWord = dateSort ? (sd > 0 ? "Earliest first" : "Latest first") : sd > 0 ? "A→Z" : "Z→A";
+  const dirLong = dateSort ? dirWord.toLowerCase() : sd > 0 ? "A→Z / low to high" : "Z→A / high to low";
   const hidden = allCols.filter(([k]) => !cols.some(([c]) => c === k));
   const colsMode = pipeColsMode();
   /* R75 · B4a — the rules, said on the page (R87 · B3: inside the fold, with BOTH numbers computed —
@@ -16074,7 +16087,7 @@ function feeStatusCellHtml(c) {
       <div class="pipe-table-head-l">
         
         ${mobileCards ? "" : selectAllHtml({ id: "pipe-bulk-all", count: rows.length, ariaLabel: "Select all cases in this view" })}
-        <span class="pipe-sorted-by" id="pipe-sorted-by">Sorted by <strong>${esc(sortedByLabel || "—")}</strong> ${sd > 0 ? "(A→Z / low to high)" : "(Z→A / high to low)"}${mobileCards ? "" : " — click any column heading to change it"}</span>
+        <span class="pipe-sorted-by" id="pipe-sorted-by">Sorted by <strong>${esc(sortedByLabel || "—")}</strong> (${dirLong})${mobileCards ? "" : " — click any column heading to change it"}</span>
       </div>
       <div class="pipe-table-head-r">
         ${mobileCards ? "" : `<button type="button" class="btn btn-sm" id="pipe-cols-toggle" aria-pressed="${colsMode === "all"}" title="${colsMode === "all" ? "Go back to the nine columns this view is worked from." : `Show all ${allCols.length} columns, including the ${hidden.length} not in the default set. Remembered for next time.`}">${colsMode === "all" ? "◧ Key columns" : "⊞ All columns"}</button>`}
@@ -16091,7 +16104,7 @@ function feeStatusCellHtml(c) {
       <select id="pipe-mobile-sort" aria-label="Sort the case list">
         ${allCols.map(([k, l]) => `<option value="${k}"${sk === k ? " selected" : ""}>${esc(l)}</option>`).join("")}
       </select>
-      <button type="button" class="btn btn-sm" id="pipe-mobile-sortdir" title="${sd > 0 ? "Sorted A→Z / low to high — press to reverse" : "Sorted Z→A / high to low — press to reverse"}" aria-label="Reverse the sort order">${sd > 0 ? "▲ A→Z" : "▼ Z→A"}</button>
+      <button type="button" class="btn btn-sm" id="pipe-mobile-sortdir" title="Sorted ${dirLong} — press to reverse" aria-label="Reverse the sort order">${sd > 0 ? "▲" : "▼"} ${dirWord}</button>
     </div>` : ""}
     ${!rows.length ? emptyState({ headline: "No cases in this view." })
       : mobileCards ? `<div class="pipe-card-list" id="pipe-card-list">${rows.map((c) => {
@@ -16379,7 +16392,7 @@ let protScope = "mine", protFilter = "all";
    keystroke costs no query — and since R80 · A2 that is enforced by construction… */
 let protSearch = "";
 /* R88 · C: THE TOOLS ROW, FROM THE KIT. Rendered at load, before the scope/search wiring further down reaches
-   for #prot-search / #prot-scope-*: 🔍 search · Mine|Unassigned|All. */
+   for #prot-search / #prot-scope-*: 🔍 search · Mine|All|Unassigned (the Pipeline's order, R155). */
 (() => {
   const slot = $("#prot-tools");
   if (!slot) return;
@@ -16387,7 +16400,7 @@ let protSearch = "";
     id: "prot-tools",
     search: { id: "prot-search", placeholder: "Filter by client…", ariaLabel: "Filter protection rows by client name" },
     scope: {
-      value: "mine", options: ["mine", "unassigned", "all"], ariaLabel: "Whose protection cases to show",
+      value: "mine", options: ["mine", "all", "unassigned"], ariaLabel: "Whose protection cases to show",
       ids: { mine: "prot-scope-mine", unassigned: "prot-scope-unassigned", all: "prot-scope-all" },
     },
   });
@@ -16757,7 +16770,7 @@ function renderClawbackWindow(pre) {
   const nameOf = (r) => [r.clients && r.clients.first_name, r.clients && r.clients.last_name].filter(Boolean).join(" ") || "(client not on file)";
   const countEl = $("#prot-clawback-count");
   countEl.textContent = inWindow.length;
-  countEl.className = "badge " + (inWindow.length ? "amber" : "grey");
+  countEl.className = "count" + (inWindow.length ? " hot" : "");
   /* R87 · book · C5 — one line on the panel; the 60-word basis keeps its id inside the fold. */
   const clawLine = $("#prot-clawback-line");
   if (clawLine) clawLine.textContent = `Policies taken in the last ${CLAWBACK_MONTHS} months, where a lapse could still claw commission back. ${CLAWBACK_MONTHS} months is an assumption — check the provider's schedule.`;

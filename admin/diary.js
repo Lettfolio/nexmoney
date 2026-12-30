@@ -515,7 +515,7 @@ async function loadDiaryDay() {
   const { appts, ctx: apptCtx, tasks: dayTasks, error: rangeErr } = await loadDiaryRange(dayStart, dayEnd, who);
   if (seq !== diaryLoadSeq) return;   // R78 · A5
   if (rangeErr) return;   // R83 — never the "nothing booked" empty state over a failed read
-  $("#diary-title").textContent = "Diary — " + dayStart.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  $("#diary-title").textContent = "Diary — " + dayStart.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });   // R155: short, so the tools stay on its line
   renderDiaryDayTasks(dayTasks, diaryYmd(dayStart), who);
   renderDiaryDay(appts || [], who, apptCtx);
   await renderAbsencePanel();   // R13 · M-31 — the same panel, under either view
@@ -685,9 +685,10 @@ async function loadDiaryWeek() {
   /* "Diary — week of 1 September 2026" reads as a period; "1–7 September" reads as a range and is
      what a person says out loud. Both months are named when the week straddles two. */
   const sameMonth = lastDay.getMonth() === weekStart.getMonth();
+  const dm = { day: "numeric", month: "short" };   // R155: short months, as the List title, so the tools stay on its line
   const label = sameMonth
-    ? `${weekStart.getDate()}–${lastDay.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`
-    : `${weekStart.toLocaleDateString("en-GB", { day: "numeric", month: "long" })} – ${lastDay.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`;
+    ? `${weekStart.getDate()}–${lastDay.toLocaleDateString("en-GB", { ...dm, year: "numeric" })}`
+    : `${weekStart.toLocaleDateString("en-GB", dm)} – ${lastDay.toLocaleDateString("en-GB", { ...dm, year: "numeric" })}`;
   $("#diary-title").textContent = "Diary — " + label;
   renderDiaryWeek(weekStart, appts || [], who, apptCtx, tasksByDay);
   /* R13 · M-31 — the same rota panel, under whichever view is showing. */
