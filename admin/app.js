@@ -740,6 +740,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && escClose
    the phone bar (R143 · F6), and slides in from the left edge. When neither side has room (a phone on its side) it
    takes the roomier one and scrolls inside itself (.tight): the page, and so the button, never moves.
    toggle does not bubble, hence capture. */
+// R155: Element.checkVisibility is missing before Safari 17.4 — an unguarded call threw and left the menu unplaced.
+function isShown(x) { return x.checkVisibility ? x.checkVisibility() : !!(x.offsetParent || x.getClientRects().length); }
 function rowMenuPlace(d) {
   const body = d.querySelector(":scope > .row-more-body, :scope > .snooze-menu-items, :scope > .vault-more-menu"), sum = d.querySelector(":scope > summary");
   if (!body || !sum) return;
@@ -747,7 +749,7 @@ function rowMenuPlace(d) {
   const outer = body.parentElement.closest(".tight");
   if (outer) { outer.scrollTop += Math.max(0, body.getBoundingClientRect().bottom - outer.getBoundingClientRect().bottom + 8); return; }   // Snooze inside a capped menu opens in its flow
   const bar = $("#phone-bar"), head = document.querySelector(".sidebar"), hr = head && head.getBoundingClientRect();
-  const floor = bar && bar.checkVisibility() ? bar.getBoundingClientRect().top : innerHeight, roof = hr && hr.width > innerWidth / 2 ? Math.max(0, hr.bottom) : 0;
+  const floor = bar && isShown(bar) ? bar.getBoundingClientRect().top : innerHeight, roof = hr && hr.width > innerWidth / 2 ? Math.max(0, hr.bottom) : 0;
   let s = sum.getBoundingClientRect();
   const mid = (s.top + s.bottom) / 2;
   if (mid > floor || mid < roof) { sum.scrollIntoView({ block: "center" }); s = sum.getBoundingClientRect(); }   // ⋯ itself was off the screen
@@ -10191,15 +10193,15 @@ function briefKeepFocus(listEl) {
   if (!ROW_ONE() || window.matchMedia("(pointer: coarse)").matches) return null;
   const on = document.activeElement === document.body ? briefPressed : document.activeElement;
   if (!on || !listEl.contains(on)) return null;
-  const rowsNow = () => [...listEl.querySelectorAll(".brief-row:not(.brief-subrow)")].filter((x) => x.checkVisibility());
-  const first = (row) => [...row.querySelectorAll('a[href], button, [tabindex="0"]')].find((x) => x.checkVisibility());
+  const rowsNow = () => [...listEl.querySelectorAll(".brief-row:not(.brief-subrow)")].filter((x) => isShown(x));
+  const first = (row) => [...row.querySelectorAll('a[href], button, [tabindex="0"]')].find((x) => isShown(x));
   const keyOf = (el) => (el ? el.id || (el.dataset.act ? el.dataset.act + (el.dataset.args || "") : "") : "");
   const rows = rowsNow(), at = rows.findIndex((x) => x.contains(on)), self = keyOf(on);
   if (at < 0) return null;
   const own = keyOf(first(rows[at])), near = rows.slice(at + 1).concat(rows.slice(0, at).reverse()).map((x) => keyOf(first(x))).filter(Boolean);
   return () => {
     const now = rowsNow(), heads = now.map(first);
-    const same = self && [...listEl.querySelectorAll("button, a, summary, select, input, [tabindex]")].find((x) => keyOf(x) === self && x.checkVisibility());
+    const same = self && [...listEl.querySelectorAll("button, a, summary, select, input, [tabindex]")].find((x) => keyOf(x) === self && isShown(x));
     const title = document.querySelector("#briefing-panel h3");
     let to = same || (own && keyOf(heads[at]) === own ? heads[at] : null);
     for (const k of near) { if (to) break; to = heads.find((x) => keyOf(x) === k) || null; }
@@ -27066,7 +27068,7 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", chat
 let chatOpener = null;
 function chatClose() {
   chatDictateStop(); $("#assistant-drawer").classList.add("hidden"); chatFit();
-  const back = chatOpener && chatOpener !== document.body && chatOpener.isConnected && chatOpener.checkVisibility() ? chatOpener : $("#assistant-fab");
+  const back = chatOpener && chatOpener !== document.body && chatOpener.isConnected && isShown(chatOpener) ? chatOpener : $("#assistant-fab");
   chatOpener = null; if (back) back.focus();   // R155 · A16: back to whatever opened it
 }
 /* R116: dictation. The browser does the listening (Web Speech), so the button only shows where it exists. Words land

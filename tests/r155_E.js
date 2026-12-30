@@ -188,6 +188,12 @@ const URL = "http://localhost:8099/admin/mock.html";
   p = await boot(1366, 768, "p1", false, true); await p.evaluate(() => window.openCase("ca022")); await p.waitForTimeout(1300);
   ok("G · keeps its link and both buttons", await p.evaluate(() => !!document.querySelector(".case-lost-banner a") && document.querySelectorAll("#cs-sticky-actions .btn-primary").length >= 2)); await p.context().close();
 
+  console.log("§H — a browser without checkVisibility");
+  p = await boot(390, 844, "p2", true, false); const n0 = errs.length;
+  await p.evaluate(() => { delete Element.prototype.checkVisibility; });
+  const h = await p.evaluate(async () => { const d = [...document.querySelectorAll("#briefing-list details.row-more")].find((x) => x.offsetParent); d.querySelector("summary").click(); await new Promise((r) => setTimeout(r, 400)); const r = d.querySelector(".row-more-body").getBoundingClientRect(); const bar = document.querySelector("#phone-bar").getBoundingClientRect(); return { open: d.open, inView: r.height > 0 && r.top >= 0 && r.bottom <= bar.top + 1 }; });
+  ok("H · the row menu still opens and is placed above the bottom bar", h.open && h.inView && errs.length === n0, JSON.stringify(h) + " " + errs.slice(n0).join("|").slice(0, 200)); await p.context().close();
+
   ok("Z · no page errors", errs.length === 0, errs.join(" | ").slice(0, 300));
   await b.close();
   console.log(`\nr155_E: ${pass} passed, ${fail} failed`);
