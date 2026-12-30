@@ -5625,7 +5625,7 @@ function renderSettingsGolive() {
       : `Nothing is outstanding — every go-live check on this page passes. ✅`}${isOwner() ? "" : " You are signed in as an Administrator: most are Owner settings."}</p>
     <div class="golive-list">${outstanding.map(row).join("")}</div>
     ${ready.length ? `<details class="prose-fold golive-ready" id="golive-ready-fold">
-      <summary><strong>${ready.length} of ${rows.length}</strong> already ready — ${ready.map((r) => esc(r.label.replace(/^“|”$/g, ""))).join(" · ")}</summary>
+      <summary><strong>${ready.length} of ${rows.length}</strong> already ready — ${ready.map((r) => esc(r.label)).join(" · ")}</summary>
       <div class="golive-list">${ready.map(row).join("")}</div>
     </details>` : ""}
   </div>`;
@@ -5751,7 +5751,7 @@ async function renderSettings() {
       </select>
     </label>`, setNoteHtml("birthday-status", `Birthday greetings: <strong>${settings.birthday_enabled === "on" ? "ON" : "OFF"}</strong>${
       dobStats ? ` · <strong>${dobStats.withDob}</strong> of <strong>${dobStats.total}</strong> client${dobStats.total === 1 ? "" : "s"} have a date of birth${
-        dobStats.total > dobStats.withDob ? ` — <a href="#" id="birthday-missing-link" ${actAttr("gotoClientSegment", "no_dob")}>${dobStats.total - dobStats.withDob} missing →</a>` : " — none missing"}`
+        dobStats.total > dobStats.withDob ? ` — <a href="#" class="linkish" id="birthday-missing-link" ${actAttr("gotoClientSegment", "no_dob")}>${dobStats.total - dobStats.withDob} missing →</a>` : " — none missing"}`
       : " · client count unavailable just now"}.`))}
     
     <label>Completion anniversary emails
@@ -23217,7 +23217,7 @@ async function loadEmails() {
       <span class="badge ${smsBadge[s.status] || "grey"}">${esc(s.status)}</span>
       ${rowOneHtml(`${!settled && s.client_id && isBadContactError(s.error) ? `<button class="btn btn-sm btn-ghost" ${actAttr("fixContactOpen", "sms", s.id, s.client_id, s.to_phone)} title="This looks like a bad contact detail, not a one-off send failure">Fix contact</button>` : ""}
       ${failed ? `<button class="btn btn-sm" ${actAttr("retrySms", s.id)}>Retry</button>` : ""}
-      ${s.status === "queued" || failed ? `<button class="btn btn-sm btn-ghost sms-cancel" data-id="${esc(s.id)}" ${actAttr("cancelQueuedSms", s.id)} title="${failed ? "Stop retrying this one — it is marked cancelled and never sends" : "Stop this SMS before the 8:05am run picks it up — it never sends"}">Cancel</button>` : ""}`)}
+      ${s.status === "queued" || failed ? `<button class="btn btn-sm sms-cancel" data-id="${esc(s.id)}" ${actAttr("cancelQueuedSms", s.id)} title="${failed ? "Stop retrying this one — it is marked cancelled and never sends" : "Stop this SMS before the 8:05am run picks it up — it never sends"}">Cancel</button>` : ""}`)}
     </div>`;
   }).join("") : `<div class="empty">${smsStatusFilter !== "all" ? `No ${esc(smsStatusFilter)} SMS in the newest ${EMAIL_ROW_LIMIT} rows.` : "No SMS yet. They'll appear here once SMS automation runs or you send one."}</div>`);
   smsQ.wire();
@@ -23633,15 +23633,19 @@ async function runSms(silent) {
 }
 /* R13 · M-30: "Send SMS now" is the interactive SMS send: it flushes whatever is already queued, and a row
    can predate a suppression. So before the flush, look at who the queue is actually addressed to and name… */
-async function smsFlushSuppressionOk() {
+async function smsFlushOk() {
   try {
     const { data, error } = await db.from("sms_queue").select("id,client_id").eq("status", "queued");
-    if (error || !data || !data.length) return true;
+    if (error) throw error;
+    if (!data || !data.length) return true;
+    // R155: a text cannot be taken back, so the send asks once, as the email button beside it does. The
+    // suppression question below is that one question when it applies; the seam keeps the old, silent send.
+    const ask = () => ROW_ONE() ? askConfirm(`Send ${data.length} text${data.length === 1 ? "" : "s"} now?`, "Send") : true;
     // R85 · D9 — { fresh: true }: the answer gates the SMS flush (a send), so the flags are read live,
     // not off the session Book (Agent B's loadClientCare seam; ignored until it merges).
     const care = await loadClientCare(data.map((s) => s.client_id), { fresh: true });
     const hitIds = [...new Set(data.map((s) => s.client_id).filter((cid) => care[cid] && care[cid].suppress_automation))];
-    if (!hitIds.length) return true;
+    if (!hitIds.length) return ask();
     const { data: people } = await db.from("clients").select("id,first_name,last_name").in("id", hitIds);
     const names = (people || []).map((p) => [p.first_name, p.last_name].filter(Boolean).join(" ")).filter(Boolean);
     const n = data.filter((s) => hitIds.includes(s.client_id)).length;
@@ -23649,9 +23653,9 @@ async function smsFlushSuppressionOk() {
       + `${names.length ? ` (${names.join(", ")})` : ""}.\n\n`
       + `Those rows were queued before the suppression, so sending now WILL deliver them. `
       + `Cancel the individual rows in the list below instead if that is not what you want.\n\nSend the queue anyway?`));
-  } catch (e) { return true; }
+  } catch (e) { return ROW_ONE() ? askConfirm("Send the waiting texts now?", "Send") : true; }   // the queue could not be read: ask without the number
 }
-$("#run-sms-btn").addEventListener("click", async () => { if (await smsFlushSuppressionOk()) runSms(false); });
+$("#run-sms-btn").addEventListener("click", async () => { if (await smsFlushOk()) runSms(false); });
 /* R5-1 (critical): sending is no longer a side effect. process-emails v8 accepts `{queue_ids:[…]}`: given ids
    it sends ONLY those rows and skips the queueing RPCs entirely. */
 async function runAutomation(silent, opts) {
@@ -25372,7 +25376,7 @@ async function loadDataHealth() {
     /* H3, not H4: the page's own heading is the H2 in .page-head, and r73_system §A15 holds the app to never
        skipping a heading level. The panels below this wall are H3s too, which is right… */
     return `<h3 class="dh-band-h" data-band="${band}" title="${esc(why)}">${esc(title)}</h3>`
-      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`)).join("");
+      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`).replace(" ▾</div>", ROW_ONE() ? "&nbsp;▾</div>" : " ▾</div>")).join("");   // R155: the ▾ stays on its last word's line
   }).join("")
     + (dhCleanN ? `<div class="kpi dh-clean-toggle" id="dh-clean-toggle" role="button" tabindex="0" aria-expanded="false" data-n="${dhCleanN}" title="${dhCleanN} data-quality check${dhCleanN === 1 ? " has" : "s have"} nothing to fix, so ${dhCleanN === 1 ? "its tile is" : "their tiles are"} folded away. Click to show ${dhCleanN === 1 ? "it" : "them"} — the counts are unchanged, and the informational lists (documents, shared addresses, vulnerable, suppressed) are never folded."><div class="lbl" id="dh-clean-toggle-lbl">✓ ${dhCleanN} check${dhCleanN === 1 ? "" : "s"} clean ▸</div></div>` : "");
 
@@ -25580,7 +25584,7 @@ async function loadDataHealth() {
   const milestonePanel = `<div class="panel hidden" id="dh-milestone-panel">
     <h3>Cases missing an application/offer date</h3>
     
-    <p class="panel-sub">At application or offer with no <strong>submitted</strong> / <strong>offer issued</strong> date — Reports' funnel and velocity read these. Open each and set the date.</p>
+    <p class="panel-sub">At application or offer with no <strong>submitted</strong> / <strong>offer issued</strong> date — Reports' funnel and velocity read these.${ROW_ONE() ? "" : " Open each and set the date."}</p>
     ${noMilestoneDate.length ? noMilestoneDate.slice(0, DH_PANEL_CAP).map((c) => dhCaseRow(c, ROW_ONE() ? {
         // R147 · D1: the date is typed on the row, as an address or a rate-end date is.
         verbs: [], attrs: { fixRow: c.case_id },
@@ -25954,8 +25958,7 @@ async function dhInlineFixSave(btn) {
       try { await refreshOpenedClientStamp(clientId); } catch (_) { /* the guard is best-effort */ }
     }
     const cPanel = btn.closest(".panel");
-    const cRow = btn.closest(".row-item");
-    if (cRow) cRow.remove();
+    dhDropRow(btn);
     dhDecrementTile(cPanel);
     return toast(`Saved — ${name}: ${DH_FIX_LABEL[col] || col} set to ${raw}`);
   }
@@ -25987,10 +25990,22 @@ async function dhInlineFixSave(btn) {
     await refreshOpenedStamp(caseId);
   }
   const panel = btn.closest(".panel");
-  const row = btn.closest(".row-item");
-  if (row) row.remove();
+  dhDropRow(btn);
   dhDecrementTile(panel);
   toast(`Saved — ${name}: ${DH_FIX_LABEL[col] || col} set to ${said}`);
+}
+/* R155: the saved row leaves the list and the cursor goes to the box that has moved up into its place (the
+   last one left when it was at the foot), so a keyboard can work down the list without starting again from the
+   top of the page. Only if the person has not already gone somewhere else while the save was in flight. */
+function dhDropRow(btn) {
+  const row = btn.closest(".row-item"), panel = btn.closest(".panel");
+  if (!row) return;
+  const boxes = panel && matchMedia("(pointer: fine)").matches ? [...panel.querySelectorAll(".dh-fix-input")] : [];   // not on touch: it would raise the keyboard
+  const at = boxes.findIndex((x) => row.contains(x));
+  const here = document.activeElement === document.body || row.contains(document.activeElement);
+  row.remove();
+  const next = boxes[at + 1] || boxes[at - 1];
+  if (here && next) next.focus();
 }
 const DH_FIX_LABEL = {
   rate_end_date: "rate-end date", completed_at: "completion date",
@@ -26206,7 +26221,7 @@ function mergeFieldEmpty(f, v) {
 }
 function mergeFieldDisplay(f, v) {
   if (f === "sms_opt_out" || f === "marketing_opt_out") return v ? "Yes" : "No";
-  return mergeFieldEmpty(f, v) ? '<em class="u-muted">empty</em>' : esc(String(v));
+  return mergeFieldEmpty(f, v) ? '<em class="u-muted">empty</em>' : esc(f === "date_of_birth" ? fmtD(v) : String(v));
 }
 function fullClientName(c) {
   return [c.first_name, c.last_name].filter(Boolean).join(" ") || "(no name)";
@@ -26676,7 +26691,7 @@ async function renderTeamRoster() {
       </div>
       ${p.id === (ME && ME.id) ? rosterSelfContactHtml(p) : `<div class="team-contact">
         <input class="team-phone" type="tel" data-id="${esc(p.id)}" value="${esc(p.phone || "")}" placeholder="Phone" aria-label="Phone for ${esc(p.full_name || p.email || p.id)}">
-        <textarea class="team-signoff" rows="1" data-id="${esc(p.id)}" placeholder="Email sign-off" aria-label="Email sign-off for ${esc(p.full_name || p.email || p.id)}">${esc(p.email_signoff || "")}</textarea>
+        <textarea class="team-signoff" rows="${Math.min(4, Math.max(1, String(p.email_signoff || "").split("\n").length))}" data-id="${esc(p.id)}" placeholder="Email sign-off" aria-label="Email sign-off for ${esc(p.full_name || p.email || p.id)}">${esc(p.email_signoff || "")}</textarea>
       </div>`}
       <div class="team-deact hidden" data-deact="${esc(p.id)}"></div>
     </div>`;

@@ -284,7 +284,7 @@ function renderVault() {
 function vaultEditorFieldRowHtml(f) {
   f = f || { label: "", value: "", secret: false };
   return `<div class="ve-field-row">
-    <input class="ve-f-label" placeholder="Label (e.g. Username)" value="${esc(f.label || "")}" aria-label="Field label">
+    <input class="ve-f-label" placeholder="e.g. Username" value="${esc(f.label || "")}" aria-label="Field label">
     <input class="ve-f-value" placeholder="Value" value="${esc(f.value == null ? "" : f.value)}" aria-label="Field value">
     <label class="ve-f-secret" title="Hide this value behind a Reveal toggle on the card"><input type="checkbox" ${f.secret ? "checked" : ""}> secret</label>
     <button type="button" class="btn btn-sm ve-f-up" title="Move up" aria-label="Move field up">↑</button>
@@ -313,7 +313,7 @@ function openVaultEditor(entry) {
     <button type="button" class="btn btn-sm" id="ve-add-field">+ Add field</button>
     <label class="ve-full u-mt-12">Note<textarea id="ve-note" rows="2" placeholder="Anything else worth recording">${esc(e.note || "")}</textarea></label>
     ${canGate ? `<div class="ve-gate">
-      <div class="ve-gate-head">Who can see this <span class="panel-sub">the future-gating switch. Leave all unticked and every staff member can see this entry (today's behaviour). Tick roles to restrict it to only those roles — the database enforces it.</span></div>
+      <div class="ve-gate-head">Who can see this <span class="panel-sub">Leave all unticked and every staff member can see this entry. Tick roles to restrict it to only those roles.</span></div>
       <label class="ve-gate-opt"><input type="checkbox" class="ve-vt" value="owner" ${vt.indexOf("owner") >= 0 ? "checked" : ""}> Owner</label>
       <label class="ve-gate-opt"><input type="checkbox" class="ve-vt" value="admin" ${vt.indexOf("admin") >= 0 ? "checked" : ""}> Admin</label>
       <label class="ve-gate-opt"><input type="checkbox" class="ve-vt" value="adviser" ${vt.indexOf("adviser") >= 0 ? "checked" : ""}> Adviser</label>

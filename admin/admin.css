@@ -759,7 +759,7 @@ main input:focus, main select:focus, main textarea:focus,
 #case-more-actions.more-actions-menu { max-height: calc(100vh - 230px); overflow-y: auto; max-width: calc(100vw - 16px); overscroll-behavior: contain; }
 .more-actions-empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }
 .overlay-backdrop { z-index: 70; background: rgba(9,20,38,.35); }
-.overlay-modal { width: 460px; padding: 22px 24px; }
+.overlay-modal { width: 460px; padding: 22px 24px; } .overlay-modal:has(.vault-editor) { width: 540px; }
 .overlay-modal h3 { margin-bottom: 10px; }
 .ovl-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .ovl-fee-row {
@@ -788,7 +788,7 @@ main input:focus, main select:focus, main textarea:focus,
 .offer-diff td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .offer-diff td input[type="checkbox"] { width: auto; margin: 0; }
 .offer-diff .od-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
-.settings-grid input:disabled, .settings-grid select:disabled { background: var(--light); color: var(--muted); cursor: default; }
+#page-settings .settings-grid :is(input, select, textarea):disabled { background: var(--light); color: var(--muted); cursor: default; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
 .settings-details + .settings-details { margin-top: 18px; }
 .saved-msg { color: var(--green); font-weight: 600; margin-left: 12px; } .unsaved-msg { margin-left: 12px; padding: 1px 8px; border: 1px solid var(--red); border-radius: 999px; background: none; color: var(--red); font: inherit; font-weight: 600; cursor: pointer; }   /* R144 · S1 */
@@ -882,7 +882,7 @@ main input:focus, main select:focus, main textarea:focus,
 .ch-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
 .ch-filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .ch-filters select, .ch-filters input { min-width: 140px; }
-.ch-list { max-height: 55vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; background: #fbfcfe; }
+.ch-list { border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; background: #fbfcfe; }
 .ch-pager { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; }
 .ch-count { font-size: 12px; color: var(--muted); }
 
@@ -1233,7 +1233,7 @@ select.task-reassign { width: auto; padding: 3px 6px; font-size: 12px; }
 /* The one-time date-locale note: quiet and small by design (muted text, thin border, no amber — it is information, not a fault). */
 .locale-note {
   display: flex; align-items: center; gap: 10px; justify-content: space-between;
-  margin: 0 0 10px; padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  margin: 0 0 8px; padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--white); color: var(--muted); font-size: 13px;
 }
 /* In-case task due-date preset chips (QW10). */
@@ -1510,7 +1510,7 @@ select.combo-native { display: none !important; }
 }
 /* Team roster — each row wraps its .row-item so the "remove access" panel can open underneath it (BATCH B). */
 .team-row > .row-item { border-bottom: none; }
-.team-row:not(:last-child) > .row-item { border-bottom: 1px solid #eef2f6; }
+.team-row:not(:last-child) { border-bottom: 1px solid #eef2f6; padding-bottom: 8px; }   /* R155: the line closes the person, not their name */
 .team-deact .dq-notice { margin: 2px 0 10px; }
 /* BATCH 6 — Reports: honest labels, period deltas, losses, review drill-down */
 /* 17 — the basis line under a money figure. */
@@ -1530,7 +1530,7 @@ th .money-basis {
 .kpi-delta .delta.up { color: var(--green, #1d7a4c); }
 .kpi-delta .delta.down { color: var(--red); }
 .kpi-delta .delta.flat { color: var(--muted); }
-.kpi-delta .delta.none { color: var(--muted); font-weight: 500; font-style: italic; }
+.kpi-trend { font-size: 12px; } .kpi-trend > span { white-space: nowrap; } .kpi-delta .delta.none { color: var(--muted); font-weight: 500; font-style: italic; }
 /* The separator was painted in --border-strong, a LINE colour used as TEXT: 1.35:1 on white. */
 .kpi-delta .delta-sep { color: var(--muted); }
 .mchart-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
@@ -2159,7 +2159,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .care-note-wrap .care-why { font-size: 13px; color: var(--muted); line-height: 1.5; }
 /* M-42/M-43 — the Today-page notice strip. */
 #dash-notices { display: flex; flex-direction: column; gap: 8px; }
-#dash-notices:empty { display: none; }
+#dash-notices:not(:empty):has(~ #whatsnew-band:not(.hidden)) { margin-bottom: 8px; } #dash-notices:empty { display: none; }
 .dash-notice {
   font-size: 13px; padding: 9px 14px; border-radius: 8px; margin: 0;
   background: var(--light); color: var(--muted); border: 1px solid #dbe3ec;
@@ -2187,6 +2187,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .dash-notice-fold[open] > summary { margin-bottom: 8px; }
 .dash-notice-fold > .dash-notice + .dash-notice { margin-top: 8px; }
 /* R13 · M-42 — the export panel. */
+#firm-export-notice { margin-bottom: 12px; } #adviser-targets-save { margin-top: 14px; }
 #firm-export-panel .export-warn { color: var(--amber); font-weight: 600; }
 #firm-export-result { margin-top: 10px; font-size: 13px; white-space: pre-wrap; }
 /* R13 · M-23/M-25 — the clawback table's month columns read as numbers. */
@@ -2289,7 +2290,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .ve-fields-head { font-size: 12px; font-weight: 700; color: var(--dark); margin: 4px 0 8px; }
 .ve-fields-head .panel-sub { display: block; font-weight: 400; margin: 2px 0 0; }
 .ve-field-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
-.ve-field-row .ve-f-label { flex: 1 1 130px; min-width: 0; margin: 0; }
+.ve-field-row .ve-f-label { flex: 1 0 124px; min-width: 0; margin: 0; }
 .ve-field-row .ve-f-value { flex: 2 1 180px; min-width: 0; margin: 0; }
 .ve-field-row .ve-f-secret { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; margin: 0; white-space: nowrap; }
 .ve-field-row .ve-f-secret input { width: auto; margin: 0; }
@@ -2782,7 +2783,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .diary-agenda { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 22px 14px; } .diary-agenda h3 { margin: 18px 0 6px; font-size: 14px; color: var(--dark); } .diary-agenda .row-item { cursor: pointer; justify-content: flex-start; } .da-time { flex: 0 0 104px; font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .kpi-i { position: absolute; top: 8px; right: 10px; width: 18px; height: 18px; border: 1px solid var(--border); border-radius: 50%; font-size: 12px; line-height: 16px; text-align: center; color: var(--muted); cursor: help; } .info-i { width: 20px; height: 20px; padding: 0; margin-left: 8px; border: 1px solid var(--border); border-radius: 50%; background: none; font: italic 600 12px/18px Georgia, serif; color: var(--muted); cursor: pointer; vertical-align: 2px; } .info-i:hover, .info-i[aria-expanded="true"] { color: var(--navy); border-color: var(--navy); }
-.rep-howcounted { margin: 6px 0 0; }
+.rep-howcounted { margin: 6px 0 0; } #report-basis-fold { margin-bottom: 12px; }
 .rep-howcounted > summary {
   cursor: pointer; font-size: 13px; font-weight: 600; color: var(--navy);
   list-style: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 0;
@@ -2899,7 +2900,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 }
 .set-group .set-group-sub { margin: 0 0 12px; }
 .set-group .set-group-grid { margin: 0; }
-.set-switch-wrap { position: relative; display: inline-flex; align-items: center; gap: 9px; margin-top: 4px; }
+.set-switch-wrap { position: relative; display: flex; width: fit-content; align-items: center; gap: 9px; margin-top: 4px; }
 .set-switch-wrap .set-switch-native {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
   opacity: 0; margin: 0; z-index: 1;
@@ -2963,7 +2964,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 #imp-review-table tr:hover td.bulk-col, #pipe-table tr:hover td.bulk-col { background: #f8fafc; }
 /* …and Client clears it. 38px is the bulk cell's own width (width:1% + the 10px/4px padding around an 18px box); at ≤760px the box grows to 24px. */
 #imp-review-table .stick-col, #pipe-table .stick-col { left: 38px; }
-#imp-scroll-hint { margin-bottom: 6px; }
+#imp-scroll-hint { margin-bottom: 6px; } #imp-review-table .bulk-col { min-width: 38px; }
 /* .imp-table sets white-space:nowrap on every cell, which is right for dates and money and wrong for a sentence — the reason is a sentence. */
 .imp-noperson { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; white-space: normal; max-width: 34ch; }
 .imp-noperson .s { color: var(--muted); }
@@ -3036,7 +3037,7 @@ input.mfa-code { font-size: 24px; letter-spacing: .35em; text-align: center; fon
 .mfa-help { font-size: 12px; margin: 12px 0 0; }
 #security-panel .sec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 #security-panel .sec-note { flex-basis: 100%; margin: 0; }
-#security-panel .sec-team-h { margin: 20px 0 4px; font-size: 14px; }
+#security-panel .sec-team-h { margin: 20px 0 4px; font-size: 13px; color: var(--dark); }
 #security-panel .sec-team-tbl { margin-top: 8px; }
 
 /* ==========================================================================
@@ -3198,7 +3199,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   main { padding: 16px 12px 48px; margin: 0; width: 100%; max-width: 100%; }
   .page-head { flex-direction: column; align-items: stretch; gap: 10px; }
   .page-head > div { flex-wrap: wrap; } #page-clients > .page-head { flex-direction: row; align-items: center; } #page-clients > .page-head #new-client-btn { width: auto; }   /* R129: title and New client share a line on a phone */
-  .kpi-row { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .kpi-row .kpi-delta .delta { white-space: normal; }
   /* T1-19 — the #report-kpis id rule above outranks .kpi-row, so restate it inside the breakpoint. */
   #report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi { padding: 11px 13px 10px; }
@@ -3406,7 +3407,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   table.mob-cards > tbody > tr > td {
     display: block;
     width: auto !important; max-width: none !important;
-    padding: 3px 0; border: none; white-space: normal !important; overflow: visible; text-overflow: clip;
+    padding: 3px 0; border: none; white-space: normal !important; overflow: visible; text-overflow: clip; text-align: left;
     /* Sticky columns are an affordance for a sideways scroller that no longer exists here. */
     position: static !important; box-shadow: none !important;
   }
@@ -3443,7 +3444,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   .settings-dirty-bar { padding: 10px 12px; }
   .settings-dirty-bar .btn { min-height: 44px; }
   .drop-zone { padding: 22px 12px 14px; }
-  #imp-review-table .stick-col, #pipe-table .stick-col { left: 40px; }
+  #imp-review-table .stick-col, #pipe-table .stick-col { left: 40px; } #imp-review-table .bulk-col { min-width: 40px; }
   .pipe-table-head { gap: 8px; }
   .pipe-table-head-r .btn { min-height: 44px; }
   /* R88 · D — case panel folds and the task box on a phone. */
@@ -3465,7 +3466,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   .client-portfolio { gap: 2px 8px; font-size: 13px; padding: 8px 10px; }
   .client-portfolio .cpf-dot { display: none; }
   .client-portfolio .cpf-seg { flex: 1 0 100%; }
-  .dh-fix { justify-content: flex-start; width: 100%; }
+  .dh-fix { justify-content: flex-start; width: 100%; } .kit-row .row-sub:has(> .dh-fix > .dh-fix-input) { flex: 1 1 100%; }
   .dh-fix-input, .dh-fix-input[type="text"] { flex: 1 1 100%; min-width: 0; }
 }
 
@@ -3484,8 +3485,8 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   .rev-rows-table { min-width: 0; }
   .rev-diff-table select { width: 100%; min-width: 0; }
   .rev-diff-table th, .rev-diff-table td { padding: 4px 5px; }
-  #report-advocacy-panel table { font-size: 13px; }
-  #report-advocacy-panel th, #report-advocacy-panel td { padding: 5px 4px; }
+  #report-advocacy-panel table { font-size: 13px; table-layout: auto; }   /* R155: words stay whole; the table-scroll box takes any overflow */
+  #report-advocacy-panel th, #report-advocacy-panel td { padding: 5px 4px; overflow-wrap: break-word; }
   #report-advocacy-panel .adv-open-btn { padding: 1px 5px; }
   #whatsnew-band { display: none; }
 }
@@ -3595,7 +3596,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
 .kit-row .row-fact-t + .row-contact { margin-left: 4px; }
 .kit-row .row-fact .ret-row-tel, .kit-row .row-fact .row-sms-link { margin-left: 2px; }
 .kit-row .row-acts { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.kit-row .row-sub { flex: 1 1 100%; font-size: 13px; color: var(--muted); }
+.kit-row .row-sub { flex: 1 1 100%; font-size: 13px; color: var(--muted); } .kit-row .row-sub:has(> .dh-fix > input:is([type="date"], [type="number"], [type="tel"])) { flex: 0 1 auto; }   /* R155 */
 /* R89 · F — the page-tab strip (pageTabsHtml / activatePageTab, panel-r87/TABS.md): the same chip tray, one step
    bigger because it names the rooms of a page, not a filter. Its phone rules are the .seg-strip ones below (one
    scrolling line, 44px chips). An empty slot takes no room. */
@@ -3641,11 +3642,12 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
   /* R88 · fixer (10 D6) — the kit checkbox is 44×44 (was 24 wide). A native checkbox scales its glyph to
      the smaller side, so it is drawn instead: a 22px box centred in the 44px hit area, negative margins
      keep the row and the name exactly where they were. */
-  .list-selall input, .list-selall #pipe-bulk-all, .row-item.kit-row > .bulk-cb, #prot-list > .list-selall #prot-bulk-all {
+  .vault-more-btn { min-width: 44px; justify-content: center; } .email-cb-gap, .sms-cb-gap { width: 26px; }
+  .list-selall input, .list-selall #pipe-bulk-all, .row-item.kit-row > .bulk-cb, main input.email-cb, main input.sms-cb, #prot-list > .list-selall #prot-bulk-all {
     appearance: none; -webkit-appearance: none; width: 44px; height: 44px; margin: -10px -8px -10px -10px; border: 0; border-radius: 8px;
     background: no-repeat center / 22px 22px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' rx='4' fill='%23fff' stroke='%238a96a8' stroke-width='2'/%3E%3C/svg%3E");
   }
-  .list-selall input:checked, .list-selall #pipe-bulk-all:checked, .kit-row > .bulk-cb:checked, #prot-list > .list-selall #prot-bulk-all:checked {
+  .list-selall input:checked, .list-selall #pipe-bulk-all:checked, .kit-row > .bulk-cb:checked, main input.email-cb:checked, main input.sms-cb:checked, #prot-list > .list-selall #prot-bulk-all:checked {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='0' y='0' width='22' height='22' rx='5' fill='%2300488c'/%3E%3Cpath d='M5.5 11.5l3.8 3.8 7.2-8' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
   .list-selall input:indeterminate, .list-selall #pipe-bulk-all:indeterminate, #prot-list > .list-selall #prot-bulk-all:indeterminate {
@@ -3767,13 +3769,13 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
    ========================================================================== */
 .ops-tab-head { justify-content: flex-end; }
 .ops-tab-head > .panel-sub { flex: 1 1 auto; margin: 0; max-width: none; }
-.ops-door-h { margin: 0 0 6px; }
+.ops-door-h { margin: 0 0 6px; } .ops-door-h, .settings-grid > .set-sec-h { font-size: 14px; color: var(--dark); } #settings-form .settings-grid > h4 { font-size: 13px; color: var(--dark); }
 .ops-door-h-2 { margin-top: 28px; }
 .dh-todo { display: flex; flex-direction: column; gap: 10px; }
 .dh-check { margin: 0; }
 .dh-check.dh-clean:not(.dh-open) { display: none; }
 #data-content:has(#dh-kpi-row.dh-show-clean) .dh-check.dh-clean { display: block; }
-.dh-check-head { margin: 0; font-size: 14px; }
+.dh-check-head { margin: 0; font-size: 14px; color: var(--dark); }
 .dh-check-btn {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 16px;
   background: var(--white); border: 1px solid var(--border); border-radius: var(--radius);
@@ -3810,7 +3812,7 @@ details.hdr-more > .hdr-more-menu > .hidden, details.hdr-more:not(:has(> .hdr-mo
 .site-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 16px; padding: 10px 14px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); }
 .site-pub-last { flex: 1 1 auto; font-size: 13px; color: var(--muted); }
 .site-pub-last strong { color: var(--dark); }
-.site-h { margin: 0 0 8px; font-size: 14px; }
+.site-h { margin: 0 0 8px; font-size: 14px; color: var(--dark); }
 .site-h-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 22px 0 8px; }
 .site-h-row > .site-h { margin: 0; }
 .site-list { padding: 4px 12px; }
