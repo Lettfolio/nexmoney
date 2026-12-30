@@ -740,7 +740,11 @@ function rowMenuPlace(d) {
   const bar = $("#phone-bar"), head = document.querySelector(".sidebar"), hr = head && head.getBoundingClientRect();
   const floor = bar && bar.checkVisibility() ? bar.getBoundingClientRect().top : innerHeight, roof = hr && hr.width > innerWidth / 2 ? Math.max(0, hr.bottom) : 0;
   const r = body.getBoundingClientRect();
-  if (r.bottom > floor - 4) { if (sum.getBoundingClientRect().top - r.height - 4 > roof) body.classList.add("up"); else body.scrollIntoView({ block: "nearest" }); }
+  if (r.bottom > floor - 4) {
+    const s = sum.getBoundingClientRect(), up = s.top - r.height - 4 > roof;
+    body.classList.toggle("up", up);
+    if (!up || s.bottom > floor) body.scrollIntoView({ block: "nearest" });   // no room either way, or ⋯ itself was off the screen
+  }
   if (r.left < 8) body.style.right = `${Math.floor(r.left - 8)}px`;
 }
 document.addEventListener("toggle", (e) => {
