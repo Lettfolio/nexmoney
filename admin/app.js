@@ -703,13 +703,18 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   b.parentElement.querySelectorAll(".seg-btn").forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-pressed", String(on)); });
 });
+/* R155: the verb last pressed in a ⋯ menu. The menu folds and the browser drops focus before the list repaints. */
+/** @type {any} */
+let briefPressed = null;
+["focusin", "pointerdown"].forEach((ev) => document.addEventListener(ev, () => { briefPressed = null; }, true));
 /* R105: a ⋯ menu folds back up once a verb inside it is pressed, on Escape, and when another one opens. */
 document.addEventListener("click", (e) => {
   const t = e.target && e.target.closest ? e.target : null;
   if (!t) return;
   const own = t.closest("details.row-one");
   document.querySelectorAll("details.row-one[open]").forEach((d) => { if (d !== own) d.open = false; });
-  if (own && t.closest(".row-more-body") && t.closest("button, a") && !t.closest(".row-more-body details")) own.open = false;
+  const verb = own && t.closest(".row-more-body") ? t.closest("button, a") : null;
+  if (verb) { briefPressed = verb; if (!t.closest(".row-more-body details")) own.open = false; }
 }, true);   // capture: the menu is a data-stop barrier, which ends the bubble before any later document listener
 /* R143 · F2: Escape closes the innermost open menu and hands focus back to its button. It stops there: the
    record's own Escape listener (registered later) must not also close the record under the menu. */
@@ -732,24 +737,37 @@ function escCloseMenu() {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && escCloseMenu()) { e.preventDefault(); e.stopImmediatePropagation(); } });
 /* R155 · A1: the ⋯ menu hangs from its button (it was laid out in the row, which moved the button and put another
    verb under the pointer: a second press accepted a lead). It opens upwards when there is no room below, clear of
-   the phone bar (R143 · F6), and slides in from the left edge. toggle does not bubble, hence capture. */
+   the phone bar (R143 · F6), and slides in from the left edge. When neither side has room (a phone on its side) it
+   takes the roomier one and scrolls inside itself (.tight): the page, and so the button, never moves.
+   toggle does not bubble, hence capture. */
 function rowMenuPlace(d) {
-  const body = d.querySelector(":scope > .row-more-body, :scope > .snooze-menu-items"), sum = d.querySelector(":scope > summary");
+  const body = d.querySelector(":scope > .row-more-body, :scope > .snooze-menu-items, :scope > .vault-more-menu"), sum = d.querySelector(":scope > summary");
   if (!body || !sum) return;
-  body.classList.remove("up"); body.style.right = "";
+  body.classList.remove("up", "tight"); body.style.right = ""; body.style.maxHeight = "";
+  const outer = body.parentElement.closest(".tight");
+  if (outer) { outer.scrollTop += Math.max(0, body.getBoundingClientRect().bottom - outer.getBoundingClientRect().bottom + 8); return; }   // Snooze inside a capped menu opens in its flow
   const bar = $("#phone-bar"), head = document.querySelector(".sidebar"), hr = head && head.getBoundingClientRect();
   const floor = bar && bar.checkVisibility() ? bar.getBoundingClientRect().top : innerHeight, roof = hr && hr.width > innerWidth / 2 ? Math.max(0, hr.bottom) : 0;
-  const r = body.getBoundingClientRect();
-  if (r.bottom > floor - 4) {
-    const s = sum.getBoundingClientRect(), up = s.top - r.height - 4 > roof;
+  let s = sum.getBoundingClientRect();
+  const mid = (s.top + s.bottom) / 2;
+  if (mid > floor || mid < roof) { sum.scrollIntoView({ block: "center" }); s = sum.getBoundingClientRect(); }   // ⋯ itself was off the screen
+  const r = body.getBoundingClientRect(), under = floor - s.bottom - 8, over = s.top - roof - 8;
+  if (r.height > under) {
+    const up = r.height <= over || over > under, room = up ? over : under;
     body.classList.toggle("up", up);
-    if (!up || s.bottom > floor) body.scrollIntoView({ block: "nearest" });   // no room either way, or ⋯ itself was off the screen
+    if (r.height > room) {
+      // Cut through the middle of an entry, never between two: a clean edge would look like the end of the menu.
+      const edge = [...body.children].find((k) => Math.abs(k.getBoundingClientRect().bottom - r.top - room) < 14);
+      body.classList.add("tight"); body.style.maxHeight = `${Math.floor(edge ? room - edge.getBoundingClientRect().height / 2 : room)}px`; body.scrollTop = 0;
+    }
   }
   if (r.left < 8) body.style.right = `${Math.floor(r.left - 8)}px`;
 }
 document.addEventListener("toggle", (e) => {
   const d = /** @type {any} */ (e.target);
-  if (d && d.matches && d.open && d.matches("details.row-one, details.row-one details.snooze-menu")) rowMenuPlace(d);
+  if (!d || !d.matches || !d.matches("details.row-one, details.row-one details.snooze-menu, details.vault-more")) return;
+  if (d.open) rowMenuPlace(d);
+  else d.querySelectorAll("details[open]").forEach((x) => { x.open = false; });   // Snooze shuts with its menu, or it came back open and unplaced
 }, true);
 function selectAllHtml(o) {
   o = o || {};
@@ -2283,6 +2301,7 @@ function eventDetailText(ev) {
   const parts = detail.split(/\s*(?:→|->)\s*/);
   if (field && parts.length === 2) return `${eventEnumWord(field, parts[0])} → ${eventEnumWord(field, parts[1])}`;
   if (field && parts.length === 1) return eventEnumWord(field, parts[0]);
+  if (ROW_ONE() && ev.event === "case_created" && /^Stage:\s*\S/.test(detail)) return "Stage: " + stageWordFor(detail.replace(/^Stage:\s*/, "").trim());   // R155: the trigger writes the raw enum word
   return detail;
 }
 /* The "this value is an estimate, not confirmed" marker. Same colour as the fact it qualifies; a dashed edge
@@ -4293,6 +4312,15 @@ let modalHistoryPopPending = false;
 /* G1R-1 — the second-layer captures sit on their own backdrop ABOVE the record modal and deliberately swallow
    Escape and backdrop clicks so those cancel the CAPTURE, never the modal underneath. */
 const overlayStack = [];
+/* R155: Search holds one too — Back closes Search and nothing else. @type {any} */
+let paletteAnchor = null;
+/* The entry Back consumed goes back on, and so does the scroll position the browser has just "restored" from the page before. */
+function anchorRestore(a) {
+  histPush(a.state, a.hash);
+  if (!ROW_ONE()) return;
+  const put = () => window.scrollTo(0, a.y);
+  put(); requestAnimationFrame(put);
+}
 /* R89 · F — a tabbed page's hash carries its tab: #operations/import, #reports/money. */
 const pageHash = (page, tab) => {
   const t = tab || (PAGE_TABS[page] && pageTabsAllowed(page).length > 1 ? pageTabActive[page] : "");
@@ -4372,13 +4400,14 @@ window.addEventListener("popstate", (e) => {
   // the page underneath isn't re-navigated (and re-loaded) on every Save/Cancel.
   if (modalHistoryPopPending) { modalHistoryPopPending = false; setPageTitle(currentPage); return; }   // R87 · B4 — the tab goes back to the page
   if ($("#app-view").classList.contains("hidden")) return; // not in the app (login screen) — ignore
+  if (paletteAnchor) { const a = paletteAnchor; a.finish(); anchorRestore(a); return; }
   /* G1R-1 — a second-layer capture is up: Back cancels the CAPTURE, exactly as Escape and a backdrop click
      already do, and never the modal or the page underneath it. */
   const ovl = overlayStack[overlayStack.length - 1];
   const overlayBackdrop = $("#overlay-backdrop");
   if (ovl && overlayBackdrop && !overlayBackdrop.classList.contains("hidden")) {
-    histPush(ovl.state, ovl.hash);
     ovl.finish(null);
+    anchorRestore(ovl);
     return;
   }
   const modalOpen = !$("#modal-backdrop").classList.contains("hidden");
@@ -4396,11 +4425,11 @@ window.addEventListener("popstate", (e) => {
        entry FIRST, then ask. "Discard changes" then closes through closeModal()… */
     if (hasUnsavedModalEdits() && !modalDiscardOk) {
       histPush({ modal: currentModal.type, id: currentModal.id, page: currentPage }, modalHash(currentModal.type, currentModal.id));   // R87 · B4 — the record's own hash
-      confirmDiscard("this record").then((discard) => { if (discard) { modalDiscarded = true; closeModal(); } });
+      confirmDiscard("this record").then((discard) => { if (discard) { modalDiscarded = true; leaveModal(); } });
       return;
     }
     closingFromPopstate = true;             // the entry is already gone — closeModal must not pop again
-    try { closeModal(); } finally { closingFromPopstate = false; }
+    try { leaveModal(); } finally { closingFromPopstate = false; }
     setPageTitle(currentPage);              // R87 · B4 — the tab goes back to the page
     return;
   }
@@ -9212,7 +9241,18 @@ async function reopenTask(id, repaint) {
 }
 /* R41 · F1: window.doneTask was the ✓ Done on a "Tasks due" drawer row and repainted that drawer. Both are
    gone; My Day's own tick (briefDone) and the case modal's (doneTaskInCase) are unchanged and are now the… */
-window.doneTaskInCase = function (taskId, caseId) { return markTaskDone(taskId, () => openCase(caseId)); };
+window.doneTaskInCase = function (taskId, caseId) {
+  const ticks = () => [...document.querySelectorAll('#tasks-inline [data-act="doneTaskInCase"]')];
+  const at = ticks().findIndex((b) => (b.getAttribute("data-args") || "").includes(JSON.stringify(taskId)));
+  return markTaskDone(taskId, async () => {
+    await openCase(caseId);
+    /* R155: the redraw put the cursor on "Advance to …", so a second Enter asked to move the stage. It goes to the
+       next open task, or to the Tasks heading when that was the last. */
+    if (!ROW_ONE() || window.matchMedia("(pointer: coarse)").matches || $("#modal-backdrop").classList.contains("hidden")) return;
+    const left = ticks(), to = left[Math.max(0, at)] || left[left.length - 1] || $("#case-tasks > h3");
+    if (to) { if (to.tagName === "H3") to.tabIndex = -1; to.focus({ preventScroll: true }); }
+  });
+};
 window.reopenTaskInCase = function (taskId, caseId) { return reopenTask(taskId, () => openCase(caseId)); };
 
 /* R17 · §3: INLINE TASK SNOOZE / DEFER Rescheduling a task meant opening the case, finding the row, editing
@@ -10143,6 +10183,30 @@ window.__todaySources = function () {   // R88 · A — for the harness: what th
     radarTotal, radarTail,
   };
 };
+/* R155: Done, Clear or Snooze on a row repaints My Day, and the pressed button went with it: focus fell to the
+   page body and the next Tab began at the top. The cursor stays on its control if that is still drawn; if not,
+   on its row when that still stands in its place, else on the next row (the one above at the foot), else on the
+   heading. Not on touch. Returns the step to run after the repaint, or null when the cursor was not in the list. */
+function briefKeepFocus(listEl) {
+  if (!ROW_ONE() || window.matchMedia("(pointer: coarse)").matches) return null;
+  const on = document.activeElement === document.body ? briefPressed : document.activeElement;
+  if (!on || !listEl.contains(on)) return null;
+  const rowsNow = () => [...listEl.querySelectorAll(".brief-row:not(.brief-subrow)")].filter((x) => x.checkVisibility());
+  const first = (row) => [...row.querySelectorAll('a[href], button, [tabindex="0"]')].find((x) => x.checkVisibility());
+  const keyOf = (el) => (el ? el.id || (el.dataset.act ? el.dataset.act + (el.dataset.args || "") : "") : "");
+  const rows = rowsNow(), at = rows.findIndex((x) => x.contains(on)), self = keyOf(on);
+  if (at < 0) return null;
+  const own = keyOf(first(rows[at])), near = rows.slice(at + 1).concat(rows.slice(0, at).reverse()).map((x) => keyOf(first(x))).filter(Boolean);
+  return () => {
+    const now = rowsNow(), heads = now.map(first);
+    const same = self && [...listEl.querySelectorAll("button, a, summary, select, input, [tabindex]")].find((x) => keyOf(x) === self && x.checkVisibility());
+    const title = document.querySelector("#briefing-panel h3");
+    let to = same || (own && keyOf(heads[at]) === own ? heads[at] : null);
+    for (const k of near) { if (to) break; to = heads.find((x) => keyOf(x) === k) || null; }
+    if (!to && title) { title.tabIndex = -1; to = title; }
+    if (to) to.focus({ preventScroll: true });
+  };
+}
 function renderBriefing() {
   const items = todayMergedItems();
   const rows = groupBriefRows(items);
@@ -10194,7 +10258,7 @@ function renderBriefing() {
     html = rows.map(briefRowHtml).join("") + tailHtml;
     unfoldedRows = rows.length;
   }
-  const listEl = $("#briefing-list");
+  const listEl = $("#briefing-list"), refocus = briefKeepFocus(listEl);
   listEl.innerHTML = html;
   /* R88 · A — every quiet case in scope, not just the RADAR_CAP shown. R88 · fixer (10 D4): when the
      radar read failed (radarLast null) the total is UNKNOWN, not zero — the attribute is left off. */
@@ -10207,6 +10271,7 @@ function renderBriefing() {
   applyDashCage("briefing-list", unfoldedRows, "more rows");
   renderLeadsAcceptBar(lastBriefItems);   // R68 · B1 — the "accept all unambiguous leads" bar above the list (My Day's own leads)
   applyLeadAdvChoices();   // R12a K-1 — a lead_new row's select is the SAME control as the drawer's
+  if (refocus) refocus();
 }
 /* R68 · B1/M12: the bar above My Day. Shown only from TWO new enquiries up: "accept all" of one lead is the
    Accept button that is already on its row… */
@@ -10321,7 +10386,14 @@ async function briefCallOutcomeRun(taskId, caseId, outcome) {
   return !error;
 }
 /* R145 · P5: Log call from a client. One case, or one open case, is the answer; otherwise the adviser picks. */
-window.newCaseForClient = (clientId) => window.openCase(null, { clientId });   // R155 · A15
+/* R155 · A15: and leaving the form unsaved goes back to that client (leaveModal), with the list row the client was
+   opened from still remembered for when the client is closed. */
+window.newCaseForClient = async (clientId) => {
+  const key = modalPrevKey;
+  await window.openCase(null, { clientId });
+  const f = /** @type {any} */ ($("#modal #case-form")), sel = $("#case-client-select");
+  if (f && !f.dataset.caseId && sel && sel.value === String(clientId)) f.nxFrom = { clientId, key };
+};
 window.clientLogCall = async function (clientId, caseId) {
   let target = caseId || null;
   if (!target) {
@@ -17639,7 +17711,8 @@ function upgradeSelectToCombobox(selectEl, opts) {
       selectEl.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
-    input.addEventListener("focus", () => paint(""));
+    let quiet = false;   // R155: focus without dropping the list over the form; typing, a click or ↓ opens it
+    input.addEventListener("focus", () => { if (!quiet) paint(""); });
     input.addEventListener("mousedown", () => { if (!isOpen()) setTimeout(() => paint(input.value), 0); });
     input.addEventListener("input", () => {
       // Emptying the box means "nobody" — the same thing the empty option means.
@@ -17682,7 +17755,7 @@ function upgradeSelectToCombobox(selectEl, opts) {
     selectEl.addEventListener("change", sync);
 
     sync();
-    selectEl.__combo = { input, list, sync, wrap };
+    selectEl.__combo = { input, list, sync, wrap, focusQuiet: () => { quiet = true; try { input.focus(); } finally { quiet = false; } } };
     return selectEl.__combo;
   } catch (err) {
     // Degrade to the native select, whole and visible.
@@ -18640,6 +18713,7 @@ function caseKeptFolds(k) {
 /* R90 · B — the sticky action row (the R65 · L1 block). */
 function renderCaseStickyActions(k) {
   const { id, c, hasRetentionSuccessor, nextStage, csPhone, caseClient } = k;
+  const needsReason = ROW_ONE() && c.stage === "not_proceeding" && !c.lost_reason;   // R155: one solid button — the reason while it is missing, else Log call
   // R145 · P5: 📞 dials, as it does on every list row; Log call is the labelled button.
   const who = caseClient ? [caseClient.first_name, caseClient.last_name].filter(Boolean).join(" ") : "";
   const dialHtml = ROW_ONE() && caseClient && caseClient.phone
@@ -18652,10 +18726,10 @@ function renderCaseStickyActions(k) {
         
         ${c.stage === "completed" && c.rate_end_date && !hasRetentionSuccessor
           ? retentionToMeHtml(id, c) + `<button type="button" class="btn btn-retention" id="cs-retention-btn" title="Start retention case — create the follow-on case, the call task and a queued rate-end reminder" aria-label="Start retention case">${csPhone ? (retentionToMeHtml(id, c) ? "🔁" : "🔁 Retention") : "🔁 Start retention case"}</button>` : ""}
-        ${dialHtml}<button type="button" class="btn btn-primary cs-logcall-btn" id="cs-logcall-btn" title="Log call" aria-label="Log call">${ROW_ONE() ? "Log call" : csPhone ? "📞" : "📞 Log call"}</button>
+        ${dialHtml}<button type="button" class="btn ${needsReason ? "" : "btn-primary "}cs-logcall-btn" id="cs-logcall-btn" title="Log call" aria-label="Log call">${ROW_ONE() ? "Log call" : csPhone ? "📞" : "📞 Log call"}</button>
       </div>
       
-      ${caseActionBarHtml(c, c.stage, c.case_kind, { heroesActive: !nextStage, retentionOnBar: c.stage === "completed" && !!c.rate_end_date && !hasRetentionSuccessor, menuLeadHtml: `
+      ${caseActionBarHtml(c, c.stage, c.case_kind, { heroesActive: !nextStage && (!ROW_ONE() || c.stage !== "not_proceeding" || needsReason), retentionOnBar: c.stage === "completed" && !!c.rate_end_date && !hasRetentionSuccessor, menuLeadHtml: `
         
         
         <button type="button" class="btn btn-sm btn-ghost" id="cs-copy-link" title="Copy a link that opens this case">⧉ Copy link</button>
@@ -18674,7 +18748,7 @@ function renderCaseBanners(k) {
     ${id && c.stage === "not_proceeding" ? `<p class="panel-sub case-lost-banner" style="margin-top:-8px;color:var(--red);">🚫 Not proceeding${
         c.lost_reason ? ` — <strong>${esc(LOST_REASON_LABEL[c.lost_reason] || String(c.lost_reason).replace(/_/g, " "))}</strong>${c.lost_detail ? ": " + esc(c.lost_detail) : ""}`
         : lastNote ? ` — <span class="cs-muted">last note:</span> ${esc(noteSnip(lastNote.body))}`
-        : " — <span class=\"cs-muted\">no reason recorded.</span>"} <a href="#" class="t" style="text-decoration:underline;" title="Record or correct why this case did not proceed" ${actAttr("clickRecordReason")}>record reason</a></p>` : ""}
+        : " — <span class=\"cs-muted\">no reason recorded.</span>"}${ROW_ONE() ? "" : ` <a href="#" class="t" style="text-decoration:underline;" title="Record or correct why this case did not proceed" ${actAttr("clickRecordReason")}>record reason</a>`}</p>` : ""}
     ${c.nps_score != null ? `<p class="panel-sub" style="margin-top:-8px;">Client review score: <strong style="color:${c.nps_score >= 9 ? "var(--green)" : c.nps_score >= 7 ? "var(--amber)" : "var(--red)"};">${c.nps_score}/10</strong></p>` : ""}`;
 }
 /* R90 · B — Tasks: composer + list. */
@@ -19571,7 +19645,8 @@ function applyCaseOpenOpts(k) {
      focused the select the type-ahead then hid. Not on touch, where it would raise the keyboard (R146 · P6). */
   if (!id && ROW_ONE() && !window.matchMedia("(pointer: coarse)").matches) {
     const f = c.client_id ? [$("#case-prop-pick"), $("#case-prop-input")].find((x) => x && !x.classList.contains("hidden")) : $("#case-client-select-combo");
-    if (f) f.focus();
+    const combo = !c.client_id && $("#case-client-select") && $("#case-client-select").__combo;
+    if (combo) combo.focusQuiet(); else if (f) f.focus();
   }
   /* Callers that opened this case to point at something specific. revealProtection (R5-34): the protection
      gate just refused a move — land on the field that unblocks it, highlighted… */
@@ -27093,7 +27168,7 @@ function openOverlay(html, wire) {
     let done = false;
     // G1R-1 — the history entry this capture is being raised on. Back pops it; the popstate handler pushes it
     // straight back and cancels the capture…
-    const anchor = { state: history.state, hash: location.hash || pageHash(currentPage), finish: null };
+    const anchor = { state: history.state, hash: location.hash || pageHash(currentPage), y: window.scrollY, finish: null };
     const finish = (val) => {
       if (done) return;
       done = true;
@@ -27503,6 +27578,22 @@ window.closeModal = function () {
     try { history.back(); } catch (e) { modalHistoryPopPending = false; }
   }
 };
+/* R155: Cancel, ✕, Escape or Back out of a new case started on a client record: the client comes back in its place,
+   cursor on "+ New case". The form stays up until the client is drawn, so the list behind never flashes past; if the
+   client cannot be read the form closes as it always did. */
+function leaveModal() {
+  const f = /** @type {any} */ ($("#modal #case-form")), from = f && f.nxFrom;
+  if (!from) { closeModal(); return; }
+  f.nxFrom = null;
+  if (closingFromPopstate) currentModal = null;   // Back took the entry: the client pushes its own
+  modalDiscarded = false; modalDiscardOk = false; modalSnapshot = modalFormState();
+  window.openClient(from.clientId).finally(() => {
+    if (f.isConnected) { if (!$("#modal-backdrop").classList.contains("hidden")) closeModal(); return; }
+    const btn = $("#client-newcase-btn"); if (!btn) return;
+    modalPrevKey = from.key; modalPrevFocus = focusTwin(from.key);
+    btn.focus();
+  });
+}
 // Log-call dirty guard (defect 14) — true when the case summary's inline Log-call panel is open and has
 // unsaved text. Saving the call (submitCall) always clears these fields before hiding the panel…
 function hasUnsavedLogCall() {
@@ -27563,7 +27654,7 @@ async function closeModalGuarded() {
   // R74 · B3 — the house dialog replaces confirm(DISCARD_PROMPT). Same predicate, same outcome:
   // "Keep editing" leaves the modal exactly as it was, "Discard changes" closes it.
   if (!modalDiscardOk && hasUnsavedModalEdits()) { if (!(await confirmDiscard("this record"))) return; modalDiscarded = true; }
-  closeModal();
+  leaveModal();
 }
 $("#modal-backdrop").addEventListener("click", (e) => { if (e.target === $("#modal-backdrop")) closeModalGuarded(); });
 document.addEventListener("keydown", (e) => {
@@ -27659,6 +27750,7 @@ const PALETTE_VERBS = [
   function openPalette() {
     if (!appVisible() || !backdrop.classList.contains("hidden")) return;
     backdrop.classList.remove("hidden");
+    if (ROW_ONE()) paletteAnchor = { state: history.state, hash: location.hash || pageHash(currentPage), y: window.scrollY, finish: () => closePalette(true) };
     input.value = "";
     /* What was resolved last time is shown at once, but only what the stored list still names, in its order:
        a list that has since emptied or changed hands (another user signed in on this tab) must not leave the
@@ -27733,7 +27825,7 @@ const PALETTE_VERBS = [
   }
   function closePalette(returnFocus) {
     if (backdrop.classList.contains("hidden")) return;
-    backdrop.classList.add("hidden");
+    backdrop.classList.add("hidden"); paletteAnchor = null;
     clearTimeout(debounceH);
     seq++;               // invalidate any in-flight query so it can't render after close
     flat = []; sel = -1;
