@@ -1068,9 +1068,9 @@ details.imp-conflict .s { color: var(--muted); font-size: 12px; }
 /* Assignee chip */
 .chip {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 50%;
+  width: 24px; height: 24px; border-radius: 50%;
   background: var(--navy);
-  color: #fff; font-size: 12px; font-weight: 600;
+  color: #fff; font-size: 12px; font-weight: 600; letter-spacing: -.4px;
 }
 /* Assignee chip that doubles as the reassign control (task rows) — T1-6. */
 .chip.chip-set { cursor: pointer; }
@@ -1279,8 +1279,8 @@ details.snooze-menu > .snooze-menu-items {
   color: #a4620a; background: #fff8ec; border: 1px solid #f0d6a8; border-radius: 999px; padding: 2px 9px; max-width: 100%; }
 .cs-shared a { color: #8a4f06; text-decoration: underline; }
 .cs-shared a:hover { color: #6b3d04; }
-.cs-contact { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 3px; }
-.cs-logcall-btn { flex: 0 0 auto; min-height: 44px; }
+.contact-pair { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; } .contact-pair > a { min-width: 0; overflow-wrap: anywhere; } .contact-pair > .ic { flex: 0 0 auto; } .cs-contact { display: flex; gap: 2px 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 3px; }
+.cs-logcall-btn { flex: 0 0 auto; } .modal.record .cs-sticky-actions :is(.cs-logcall-btn, .cs-dial-btn) { padding-left: 11px; padding-right: 11px; } .cs-sticky-actions .btn:where(:not(.more-actions-menu *)), .client-contact-line > .btn { min-height: 36px; }   /* R155: one height; the touch block at the foot of the file makes them 44px */
 /* R5-6 — "Start retention case" sits beside Log call in the case header, and on Rate & ERC rows. */
 .cs-top-actions { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .btn-retention { flex: 0 0 auto; border-color: #7c4dff; color: #5b2bd9; background: #fff; font-weight: 600; }
@@ -1914,7 +1914,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 #case-docs .doc-chase-warn { background: var(--amber-bg); border-color: #e8d5a8; color: #7a5a10; }
 #case-docs .doc-chase-ok { background: var(--green-bg); border-color: #bfe3ce; color: var(--green); }
 #case-docs .doc-list, #case-files .doc-list { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-#case-docs .doc-list .empty, #case-files .doc-list .empty { border: 0; margin: 0; }
+#case-docs .doc-list .empty, #case-files .doc-list .empty { border: 0; margin: 0; padding: 10px 12px; }
 /* Row layout: the item and its meta take what is left, the buttons never shrink. */
 #case-docs .doc-row, #case-files .doc-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-bottom: 1px solid #eef2f6; }
 #case-docs .doc-row:last-child, #case-files .doc-row:last-child { border-bottom: 0; }
@@ -2358,7 +2358,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .cl-card .row-main { min-width: 0; }
 .cl-card .cl-card-money { font-size: 18px; font-weight: 700; color: #0f2a4a; margin: 2px 0; }
 .cl-card .cl-card-rate { font-size: 13px; font-weight: 500; color: #64748b; }
-.cl-card .badge, .cl-card .chip { align-self: flex-start; } .tl-title .chip { width: 22px !important; height: 22px !important; font-size: 12px !important; }   /* R127: the author initials were 8.5px; the size is inline (r90 fixture), so it is overridden here */
+.cl-card .badge, .cl-card .chip { align-self: flex-start; } .tl-title .chip { width: 24px !important; height: 24px !important; font-size: 12px !important; }   /* R127: the author initials were 8.5px; the size is inline (r90 fixture), so it is overridden here */
 .row-item.cl-gap-card { background: #fff8ed; border-color: #f0d9ae; }
 .cl-gap-card .t { color: #8a5a00; }
 .cprop-group .cl-book { margin-top: 6px; }
@@ -2494,7 +2494,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 .unactioned-rate { font-variant-numeric: tabular-nums; }
 .unactioned-more { margin-top: 4px; }
 /* The log-call panel's own explanation of the two R70 rules. */
-.cs-call-help { margin: 6px 0 8px; font-size: 12px; line-height: 1.5; } .brief-call-out { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .client-contact-line { align-items: center; } .cs-dial-btn { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }   /* R145 */
+.cs-call-fu-lbl { font-size: 12px; font-weight: 500; color: var(--muted); } .cs-call-help { margin: 6px 0 8px; font-size: 12px; line-height: 1.5; } .brief-call-out { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .client-contact-line { align-items: center; } .cs-dial-btn { text-decoration: none; display: inline-flex; align-items: center; }   /* R145 */
 .cs-sticky-actions {
   position: sticky;
   top: 0;
@@ -2838,7 +2838,7 @@ details.vault-more > .vault-more-menu { position: absolute; right: 0; top: calc(
 #modal .modal-topbar .modal-close {
   position: static; float: none; margin: 0; z-index: auto;
 }
-#modal .cs-sticky-actions { top: var(--modal-topbar-h); padding-right: 28px; }
+#modal .cs-sticky-actions { top: var(--modal-topbar-h); padding-right: 28px; } #modal.record .cs-sticky-actions { padding-right: 0; }
 #modal-backdrop { scroll-padding-top: 122px; scroll-padding-bottom: 96px; }
 /* B2 · the sticky footer · Cancel and Save were below the fold of a 900px viewport before a character had been typed on the create forms. */
 #modal > .modal-actions {
@@ -3052,7 +3052,7 @@ input.mfa-code { font-size: 24px; letter-spacing: .35em; text-align: center; fon
 .task-compose > .task-opts > select, .task-compose > .task-opts > input { width: auto; }
 .task-compose:not(.is-active) > .compose-opts, .note-compose:not(.is-active) .compose-opts { display: none; }
 .case-fold { margin: 10px 0 0; border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 0 12px; }
-.case-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 40px; font-size: 14px; font-weight: 600; color: var(--dark); user-select: none; }
+.case-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 40px; padding: 6px 0; font-size: 14px; font-weight: 600; color: var(--dark); user-select: none; }
 .case-fold > summary::-webkit-details-marker { display: none; }
 .case-fold > summary::before { content: "\25B8"; font-size: 12px; color: var(--muted); transition: transform .15s ease; }
 .case-fold[open] > summary::before { transform: rotate(90deg); }
@@ -3065,7 +3065,7 @@ input.mfa-code { font-size: 24px; letter-spacing: .35em; text-align: center; fon
 .case-milestones.case-fold { margin: 10px 0 0; padding: 0 12px; }
 .case-milestones.case-fold[open] { padding-bottom: 10px; }
 details.case-docs-compact.case-fold { margin-top: 10px !important; }
-details.case-details.case-fold { border-top: 1px solid var(--border); padding: 0 12px; }
+details.case-details.case-fold { border-top: 1px solid var(--border); padding: 0 12px; } details.case-details.case-fold[open] { padding-bottom: 12px; } .cs-h3-row:has(+ #case-form) { margin-bottom: 14px; } .modal.record > .cs-h3-row { margin-bottom: 6px; } .case-summary.has-more .cs-contact { margin-right: -44px; } .modal.record > .panel-sub { margin: 0 0 8px !important; } .modal.record .case-docs-compact > summary > .cs-muted { display: none; }   /* R155: the review score and lost-reason lines clear the title; under its own tab the fold is not "click to expand" */
 #case-sec-wrap { margin-top: 10px; }
 
 /* R88 · A — TODAY, ONE WORKLIST. My Day holds the Watchtower's alerts and the radar's cases as rows
@@ -3620,7 +3620,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .contact-link:not(.row-sms-link):not(.ret-row-tel *) { display: inline-flex; align-items: center; padding: 14px 6px; margin: -14px -6px; }
   /* Checkboxes: Chrome centres the 24px glyph inside a taller box, so the box is 44px tall and the
      negative margins keep the row it sits in the same height */
-  main input[type="checkbox"], .modal input[type="checkbox"] { height: 44px; margin-top: -10px; margin-bottom: -10px; }
+  main input[type="checkbox"], .modal input[type="checkbox"] { height: 44px; margin-top: -10px; margin-bottom: -10px; } .modal label > input[type="checkbox"] { vertical-align: middle; } .modal label.care-check { display: flex; } .modal label.care-check > input[type="checkbox"] { margin-top: -13px; } #tasks-inline .chip-set { position: relative; } #tasks-inline .chip-set::after { content: ""; position: absolute; inset: -10px; } .modal .cs-dial-btn { min-width: 44px; justify-content: center; }   /* R155: the words sit beside the box */
   /* A list row's clickable name: same trick, the text does not move */
   main .row-main > .t[data-act], main .row-head > .t[data-act] { padding: 13px 0; margin: -13px 0; }
   /* R87 fixer (09 8d, P3) — the Today ⋯ menu button is 44px wide as well as tall, and every
@@ -3631,7 +3631,7 @@ details.hdr-more > .hdr-more-menu > .hidden { display: none; }
   .seg-strip { display: flex; width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; border-radius: 12px; }
   .seg-strip > .seg-btn { flex: 0 0 auto; } .more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
   .list-tools .search { flex: 1 1 100%; max-width: 100%; } #page-clients .list-tools { flex-wrap: nowrap; gap: 6px; } #page-clients .list-tools .search { flex: 1 1 0; min-width: 96px; } #page-clients .list-tools > .list-sort { flex: 0 1 104px; min-width: 0; width: 104px; text-overflow: ellipsis; }   /* R131: search, Mine/All and sort on one line */
-  .kit-row .row-fact { display: block; white-space: normal; }
+  .kit-row .row-fact { display: block; white-space: normal; overflow-wrap: anywhere; }
   .kit-row .row-fact > .row-fact-t { overflow: visible; }
   .kit-row .row-acts { flex: 1 1 100%; }
   .list-tools > .search, .list-tools > .list-sort, .list-tools .seg-btn, .seg-strip > .seg-btn, .row-more > summary,

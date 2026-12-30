@@ -1514,7 +1514,14 @@ function refileBtnHtml(noteId) {
 }
 const tlDayLabel = (ts) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }).format(new Date(ts)).replace(",", "");
 // Relative age that reads correctly for FUTURE items (upcoming appointments show "in Nd").
-const tlWhen = (ts) => { const t = new Date(ts).getTime(); if (isNaN(t)) return ""; return t > Date.now() ? "in " + Math.max(1, Math.ceil((t - Date.now()) / 86400000)) + "d" : fmtAgo(ts); };
+// R155: counted in calendar days, so 10:00 today is "today 10:00" and not "in 1d".
+const tlWhen = (ts) => {
+  const t = new Date(ts).getTime();
+  if (isNaN(t)) return "";
+  if (t <= Date.now()) return fmtAgo(ts);
+  const days = Math.round((Date.parse(localDateStr(t)) - Date.parse(localDateStr())) / 86400000);
+  return days < 1 ? "today " + new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }).format(t) : days === 1 ? "tomorrow" : "in " + days + "d";
+};
 
 const LENDER_DOMAINS = {
   "halifax": "halifax.co.uk", "hsbc": "hsbc.co.uk", "santander": "santander.co.uk",
@@ -4941,6 +4948,9 @@ const ICON_PATHS = {
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   tools: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 1-2-2zM4 4l4 4"/>',
   pen: '<path d="M4 20c4-1 6-3 8-7l4-9 3 3-9 4c-4 2-5 5-6 9z"/>',
+  eye: '<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM4 20 20 4"/><circle cx="12" cy="12" r="3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.500"/>',
   magnet: '<path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0V4zM5 8h4M15 8h4"/>',
 };
 const ICON_OF = {
@@ -4951,6 +4961,8 @@ const ICON_OF = {
   "⚠": "alert", "🚨": "alert", "🔁": "refresh", "🔄": "refresh", "👍": "thumb", "💾": "save", "🚫": "ban", "⚙": "gear",
   "⚑": "flag", "📎": "clip", "🏦": "bank", "📊": "chart", "🌐": "globe", "🏷": "tag", "✨": "spark", "🎯": "target",
   "🧰": "tools", "🖋": "pen", "🧲": "magnet", "☀": "spark", "🔥": "alert", "🧹": "spark",
+  "🕰": "clock", "🌙": "clock", "🐌": "hourglass", "📆": "calendar", "📉": "chart", "🔐": "lock", "🏘": "home", "♻": "refresh", "✆": "phone",
+  "👁": "eye", "🙈": "eyeoff", "ℹ": "info", "🔇": "ban", "⚖": "bank", "🩺": "tools",   // R155 · the ones that were left in colour
 };
 const ICON_RE = new RegExp("(" + Object.keys(ICON_OF).join("|") + ")\\uFE0F?", "u");
 const iconSvg = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" data-ic="${name}">${ICON_PATHS[name].replace(/(\d)\.(\d)00\b/g, "$1.$2")}</svg>`;
@@ -7467,11 +7479,14 @@ function smsHouseBody(opts) {
     : `Hi ${first}, ${from} — when suits for a quick call about your mortgage?`;
 }
 const SMS_TIP = "Opens the message app on YOUR phone with the text already written — nothing is sent from here, nothing is queued, and nothing is recorded on the case.";
+// R155: an icon and its own number or address stay on one line together (the harness seam keeps the bare text).
+const contactPairHtml = (inner) => (inner && ROW_ONE() ? `<span class="contact-pair">${inner}</span>` : inner);
 /* R145 · P5: the client record's header pair — the number dials, Log call logs (on the case it is about). */
 function clientContactLineHtml(c, logCall) {
   const who = [c.first_name, c.last_name].filter(Boolean).join(" ");
-  return `${c.phone ? "📞 " + telLink(c.phone, { clientId: c.id, name: who }) : ""}${c.email ? "✉️ " + mailLink(c.email) : ""}`
-    + (logCall ? `<button type="button" class="btn btn-sm" id="client-logcall-btn" ${actAttr("clientLogCall", c.id)}>Log call</button>` : "");
+  return contactPairHtml(c.phone ? "📞 " + telLink(c.phone, { clientId: c.id, name: who }) : "") + contactPairHtml(c.email ? "✉️ " + mailLink(c.email) : "")
+    + (logCall ? `<button type="button" class="btn btn-primary" id="client-logcall-btn" ${actAttr("clientLogCall", c.id)}>Log call</button>` : "")
+    + (ROW_ONE() ? `<button type="button" class="btn" id="client-newcase-btn" ${actAttr("newCaseForClient", c.id)}>+ New case</button>` : "");
 }
 function phoneActionsHtml(phone, opts) {
   if (!phone) return "";
@@ -10279,6 +10294,7 @@ async function briefCallOutcomeRun(taskId, caseId, outcome) {
   return !error;
 }
 /* R145 · P5: Log call from a client. One case, or one open case, is the answer; otherwise the adviser picks. */
+window.newCaseForClient = (clientId) => window.openCase(null, { clientId });   // R155 · A15
 window.clientLogCall = async function (clientId, caseId) {
   let target = caseId || null;
   if (!target) {
@@ -18257,11 +18273,7 @@ function caseHeaderModel(k) {
   /* R63 · H1c: WHICH open task this header calls "next". It used to be simply the first one, and on a case that has
      moved on that is routinely a step left over from an earlier stage: "Send DIP to client" on a case sitting at
      Offer. … */
-  const openTasks = tasks.filter((t) => !t.done_at);        // tasks are due-date ordered
-  const nextTask = openTasks.find((t) => !isStalePlaybookTask(t, c.stage)) || openTasks[0] || undefined;
-  const nextTaskStale = !!nextTask && isStalePlaybookTask(nextTask, c.stage);
-  const hadOpenTask = !!nextTask;
-  const taskOverdue = nextTask && nextTask.due_date && nextTask.due_date < todayStr;
+  const { openTasks, nextTask, nextTaskStale, taskOverdue } = caseNextTaskOf(tasks, c.stage);   // tasks are due-date ordered
   /* R12b · W-11: WHAT IS IN THE DIARY FOR THIS CASE. The soonest appointment still AHEAD of us; failing that, one
      earlier TODAY, because a case whose fact find was at nine this morning is a case somebody has to record an
      outcome on and a header that says nothing about it is the same silence this finding is about. "Next task" keeps
@@ -18276,7 +18288,7 @@ function caseHeaderModel(k) {
   const rateSoon = c.rate_end_date && !rateOverdue && (new Date(c.rate_end_date) - new Date(todayStr)) < 183 * 86400000;
   const nextStage = id ? nextStageFor(c.stage, c.case_kind) : null; // BUILD 7b — drives the modal's "Advance to…" button (hidden on terminal stages) · R15 · §5 skips exchange for PT
   return { clientName, identityChip, identityChipIsFallback, todayStr, openTasks, nextTask, nextTaskStale,
-    hadOpenTask, taskOverdue, apptNow, nextAppt, nextApptIsAhead, lastNote, noteSnip: caseNoteSnip, rateOverdue, rateSoon, nextStage };
+    taskOverdue, apptNow, nextAppt, nextApptIsAhead, lastNote, noteSnip: caseNoteSnip, rateOverdue, rateSoon, nextStage };
 }
 function renderCaseMoreFacts(k) {
   const { id, c } = k;
@@ -18323,9 +18335,28 @@ function caseKeyStatsHtml(k) {
         ${c.rate_percent != null || c.rate_end_date ? `<div class="cs-stat ${rateOverdue ? "cs-danger" : rateSoon ? "cs-warn" : ""}"><span class="cs-lbl">Rate${rateOverdue ? " — ended" : rateSoon ? " — <6mo" : ""}</span><span class="cs-val">${c.rate_percent != null ? c.rate_percent + "%" : "—"}${c.rate_end_date ? ` · ends ${fmtD(c.rate_end_date)}` : ""}</span></div>` : ""}
 `;
 }
+/* R155 · A4: the header's "Next task" and "Last note" lines, drawn here on open and again after a task or note is added. */
+function caseNextTaskOf(tasks, stage) {
+  const openTasks = tasks.filter((t) => !t.done_at);
+  const nextTask = openTasks.find((t) => !isStalePlaybookTask(t, stage)) || openTasks[0] || undefined;
+  return { openTasks, nextTask, nextTaskStale: !!nextTask && isStalePlaybookTask(nextTask, stage), taskOverdue: nextTask && nextTask.due_date && nextTask.due_date < localDateStr() };
+}
+function caseNextTaskHtml({ nextTask, nextTaskStale, taskOverdue }) {
+  return nextTask ? `<span class="${taskOverdue ? "cs-danger-txt" : ""}">${esc(nextTask.title)}${nextTask.due_date ? " · " + (taskOverdue ? "overdue " : "due ") + fmtD(nextTask.due_date) : ""}</span>${nextTaskStale ? ` <span class="cs-muted cs-task-stale" id="cs-task-stale" title="${esc(STALE_TASK_TIP)}">(from an earlier stage)</span>` : ""}` : '<span class="cs-muted">none open</span>';
+}
+function caseTaskAdded(k, task) {
+  // Due-date order with undated last, as the case's own read returns them; a moved call task replaces itself.
+  k.tasks = k.tasks.filter((t) => String(t.id) !== String(task.id)).concat(task).sort((a, b) => String(a.due_date || "9999").localeCompare(String(b.due_date || "9999")));
+  const el = $("#cs-task-val");
+  if (el) el.innerHTML = caseNextTaskHtml(caseNextTaskOf(k.tasks, k.c.stage));
+}
+function caseNoteAdded(body) {
+  const el = $("#cs-note-val");
+  if (el) el.innerHTML = `${esc(caseNoteSnip(body))} <span class="cs-muted">· just now</span>`;
+}
 /* R90 · B — the summary header: identity line, contact, objective, key stats, next task/appt/note. */
 function renderCaseSummary(k) {
-  const { id, c, caseDocs, caseFileN, caseFactFindN, caseFilesReadOk, caseFactFindReadOk, caseClient, filesOn, caseCare, sharedHtml, referrerName, clientName, identityChip, identityChipIsFallback, nextTask, nextTaskStale, taskOverdue, nextAppt, nextApptIsAhead, lastNote, noteSnip } = k;
+  const { id, c, caseDocs, caseFileN, caseFactFindN, caseFilesReadOk, caseFactFindReadOk, caseClient, filesOn, caseCare, sharedHtml, referrerName, clientName, identityChip, identityChipIsFallback, nextAppt, nextApptIsAhead, lastNote, noteSnip } = k;
   return id ? `
     <div class="case-summary">
       <div class="cs-top">
@@ -18354,7 +18385,7 @@ function renderCaseSummary(k) {
             ${c.referrer_client_id && referrerName
               ? `<span class="cs-referrer" id="cs-referrer" title="${esc(referrerName)} referred this client. Open their record to see everyone they have sent.">🤝 Referred by <a href="#" class="cs-referrer-link" data-client="${esc(c.referrer_client_id)}" ${actAttr("openClient", c.referrer_client_id)}>${esc(referrerName)}</a></span>` : ""}
           </div>
-          ${caseClient && (caseClient.phone || caseClient.email) ? `<div class="cs-contact">${caseClient.phone ? "📞 " + telLink(caseClient.phone) : ""}${caseClient.email ? "✉️ " + mailLink(caseClient.email) : ""}</div>` : ""}
+          ${caseClient && (caseClient.phone || caseClient.email) ? `<div class="cs-contact">${contactPairHtml(caseClient.phone ? "📞 " + telLink(caseClient.phone) : "")}${contactPairHtml(caseClient.email ? "✉️ " + mailLink(caseClient.email) : "")}</div>` : ""}
           
           ${!["completed", "not_proceeding"].includes(c.stage) || (c.objective && String(c.objective).trim()) ? objectiveLineHtml(c) : ""}
         </div>
@@ -18366,7 +18397,7 @@ function renderCaseSummary(k) {
       
       ${upliftLineHtml(c, "cs-uplift")}
       <div class="cs-lines">
-        <div class="cs-line"><span class="cs-lbl">Next task</span><span id="cs-task-val">${nextTask ? `<span class="${taskOverdue ? "cs-danger-txt" : ""}">${esc(nextTask.title)}${nextTask.due_date ? " · " + (taskOverdue ? "overdue " : "due ") + fmtD(nextTask.due_date) : ""}</span>${nextTaskStale ? ` <span class="cs-muted cs-task-stale" id="cs-task-stale" title="${esc(STALE_TASK_TIP)}">(from an earlier stage)</span>` : ""}` : '<span class="cs-muted">none open</span>'}</span></div>
+        <div class="cs-line"><span class="cs-lbl">Next task</span><span id="cs-task-val">${caseNextTaskHtml(k)}</span></div>
         ${nextAppt ? `<div class="cs-line" id="cs-appt-line"><span class="cs-lbl">${nextApptIsAhead ? "Next appointment" : "Earlier today"}</span><span id="cs-appt-val"><a href="#" class="cs-appt-link" data-appt="${esc(nextAppt.id)}" title="${esc(`Open this appointment${nextAppt.staff_id ? ` — ${staffName(nextAppt.staff_id)}` : ""}${nextAppt.location ? ` · ${nextAppt.location}` : ""}`)}" data-prevent ${actAttr("openApptFromCase", nextAppt.id, id)}>${esc(nextAppt.title || "Appointment")} · ${esc(apptWhenLabel(nextAppt))}${nextAppt.staff_id ? " · " + esc(staffName(nextAppt.staff_id)) : ""}</a>${apptOutcomeChipHtml(nextAppt.outcome)}</span></div>` : ""}
         <div class="cs-line"><span class="cs-lbl">Last note</span><span id="cs-note-val">${lastNote ? `${esc(noteSnip(lastNote.body))} <span class="cs-muted">· ${fmtAgo(lastNote.created_at)}</span>` : '<span class="cs-muted">no notes yet</span>'}</span></div>
       </div>
@@ -19237,6 +19268,7 @@ function wireCaseNotes(k, prependCaseTlNote) {
       // R40 — in place, as before (no full modal re-render / scroll reset), but into the History
       // timeline that replaced the notes list. Newest-first, so it lands at the top.
       prependCaseTlNote(body, user.id);
+      caseNoteAdded(body);
       input.value = "";
       input.focus();
     } finally { noteBtn.disabled = false; }
@@ -19304,6 +19336,7 @@ function wireCaseTasks(k) {
         + taskAssigneeHtml(tid, assignee, "")
         + `<button class="btn btn-sm" aria-label="Mark task done" title="Mark task done" ${actAttr("doneTaskInCase", tid, id)}>✓</button>`;
       list.appendChild(row);
+      caseTaskAdded(k, { id: tid, title, due_date: due });
       toast(pickedDue
         ? `Task added — due ${fmtD(due)}`
         : dueRoll.rolled
@@ -19327,7 +19360,7 @@ function wireCaseTasks(k) {
   });
 }
 function buildCaseLogCallHooks(k, prependCaseTlNote) {
-  const { id, c, todayStr, hadOpenTask } = k;
+  const { id, c } = k;
   /* Log call (BUILD 2a): one action writes a "Call: " note + optional follow-up task R64 · A3 — the writes
      now live in logCallSave(); everything below is this MODAL's own repainting… */
   return {
@@ -19349,9 +19382,7 @@ function buildCaseLogCallHooks(k, prependCaseTlNote) {
           // R40 — the logged call lands at the top of the History timeline (it used to be prepended
           // to #notes-list, which no longer exists). Same optimistic insert as the note composer.
           prependCaseTlNote(noteBody, userId);
-          // Keep the summary "Last note" line current.
-          const noteVal = $("#cs-note-val");
-          if (noteVal) noteVal.innerHTML = `${esc(noteBody.length > 120 ? noteBody.slice(0, 120) + "…" : noteBody)} <span class="cs-muted">· just now</span>`;
+          caseNoteAdded(noteBody);
         },
         onTask: (task) => {
           const tlist = $("#tasks-inline");
@@ -19369,12 +19400,7 @@ function buildCaseLogCallHooks(k, prependCaseTlNote) {
               + `<button class="btn btn-sm" aria-label="Mark task done" title="Mark task done" ${actAttr("doneTaskInCase", tid, id)}>✓</button>`;
             tlist.appendChild(trow);
           }
-          // If there was no open task before, surface this one in the summary line.
-          const taskVal = $("#cs-task-val");
-          if (taskVal && !hadOpenTask) {
-            const tOverdue = task.due && task.due < todayStr;
-            taskVal.innerHTML = `<span class="${tOverdue ? "cs-danger-txt" : ""}">${esc(task.title)}${task.due ? " · " + (tOverdue ? "overdue " : "due ") + fmtD(task.due) : ""}</span>`;
-          }
+          caseTaskAdded(k, { id: task.id, title: task.title, due_date: task.due });
         },
   };
 }
@@ -19510,6 +19536,12 @@ function wireCaseActions(k, caseLogCallHooks) {
 /* R90 · B — stage entry: the opts a caller opened this case with. */
 function applyCaseOpenOpts(k) {
   const { id, opts, c } = k;
+  /* R155 · A12: a new case starts in the Client box (the property when the client is already filled in). openModal
+     focused the select the type-ahead then hid. Not on touch, where it would raise the keyboard (R146 · P6). */
+  if (!id && ROW_ONE() && !window.matchMedia("(pointer: coarse)").matches) {
+    const f = c.client_id ? [$("#case-prop-pick"), $("#case-prop-input")].find((x) => x && !x.classList.contains("hidden")) : $("#case-client-select-combo");
+    if (f) f.focus();
+  }
   /* Callers that opened this case to point at something specific. revealProtection (R5-34): the protection
      gate just refused a move — land on the field that unblocks it, highlighted… */
   if (id && (opts.revealProtection || opts.openDetails)) {
@@ -19558,6 +19590,7 @@ window.openCase = async function (id, opts = {}) {
   const loaded = await caseOpenLoad(id, openSeq);
   if (!loaded) return;
   if (loaded.abort) return loaded.ret;
+  if (!id && opts.clientId) loaded.c.client_id = opts.clientId;
   Object.assign(k, loaded);
   Object.assign(k, await caseOpenPicker(k));
   const side = caseOpenStartReads(k);
@@ -20716,7 +20749,10 @@ function renderClientSegments(searched, ctx, segs, cutoff) {
   const def = $("#client-seg-def");
   if (def) {
     const row = segs.find(([k]) => k === clientSegment);
-    const text = clientSegment === "cold" ? coldDef : (row ? row[2] : "");
+    /* R155 · A24: with the list on one adviser's book, "every client on the book" is not what is shown. */
+    const whose = ROW_ONE() && clientSegment === "all" && clientAdviser !== "all"
+      ? clientAdviser === "none" ? "Clients with no adviser." : ME && clientAdviser === ME.id ? "Your clients." : `${staffName(clientAdviser)}’s clients.` : "";
+    const text = whose || (clientSegment === "cold" ? coldDef : (row ? row[2] : ""));
     /* R73 · B5: "Every client on the book." over a list showing NO clients is the segment's definition read
        as a statement about what is on screen, and it contradicts the empty state two lines below it. */
     const shownN = searched.filter((c) => clientInSegment(c, clientSegment, ctx)).length;
@@ -22163,7 +22199,7 @@ window.openClient = async function (id, focus, attempted, presetCaseId) {
   $("#modal").innerHTML = `
     
     <h3>${id ? esc([c.first_name, c.last_name].filter(Boolean).join(" ") || "Client details") : "New client"}${id ? " " + careChipsHtml(c, { id: "client-care-chips" }) : ""}</h3>
-    ${id && (c.phone || c.email || (ROW_ONE() && cases.length)) ? `<p class="panel-sub client-contact-line" style="margin-top:-8px;display:flex;gap:16px;flex-wrap:wrap;"${ROW_ONE() && cases.length ? ' data-logcall="1"' : ""}>${clientContactLineHtml(c, ROW_ONE() && cases.length)}</p>` : ""}
+    ${id && (c.phone || c.email || ROW_ONE()) ? `<p class="panel-sub client-contact-line" style="margin-top:-8px;display:flex;gap:16px;flex-wrap:wrap;"${ROW_ONE() && cases.length ? ' data-logcall="1"' : ""}>${clientContactLineHtml(c, ROW_ONE() && cases.length)}</p>` : ""}
     ${lastContactHtml}
     ${advocacyHtml}
     
@@ -27229,7 +27265,7 @@ function markRequiredFields(root) {
    every other modal keep the small panel, as does the harness seam. */
 const RECORD_TABS = [
   ["work", "Work", ["#case-tasks", "#note-compose", "#case-referrals", "#offer-diff", "#case-milestones", "#case-fold-checklist"]],
-  ["docs", "Documents", ["#case-fold-docs", "#case-fold-files"]],
+  ["docs", "Documents", ["#case-fold-docs", "#case-docs", "#case-fold-files"]],
   ["details", "Details", ["#case-fold-facts", "#case-sec-wrap", "details.case-details"]],
   ["history", "History", ["#case-history"]],
 ];
