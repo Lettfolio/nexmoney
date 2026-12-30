@@ -5079,7 +5079,7 @@ function tuckReports() {
 /* R129 · A (Daniel's "proceed", 22 Nov 2026): on a phone a row's Call and Text sat on a line of their own above
    the row's buttons. Where the row has a button line they join it as two icon buttons — one action line a row. */
 function phoneRows() {
-  if (window.innerWidth > 760 && !(window.innerWidth <= 1100 && window.matchMedia("(pointer: coarse)").matches)) return;   // R155 · F14: and a tablet, where they were 16px lines of text
+  if (window.innerWidth > 760 && !(window.innerWidth <= 1366 && window.matchMedia("(pointer: coarse)").matches)) return;   // R155 · F14: and a tablet, where they were 16px lines of text
   document.querySelectorAll(".kit-row:not([data-pr]), #briefing-list .brief-row:not(.brief-subrow):not([data-pr])").forEach((row) => {
     row.dataset.pr = "1";
     const c = [...row.querySelectorAll(".row-contact, .brief-phone")].find((e) => e.closest(".row-item") === row && !e.closest(".brief-more"));
@@ -25451,7 +25451,7 @@ async function loadDataHealth() {
     /* H3, not H4: the page's own heading is the H2 in .page-head, and r73_system §A15 holds the app to never
        skipping a heading level. The panels below this wall are H3s too, which is right… */
     return `<h3 class="dh-band-h" data-band="${band}" title="${esc(why)}">${esc(title)}</h3>`
-      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`).replace(" ▾</div>", ROW_ONE() ? "&nbsp;▾</div>" : " ▾</div>")).join("");   // R155: the ▾ stays on its last word's line
+      + inBand.map((t) => t.html.replace('<div class="kpi', `<div data-band="${band}" class="kpi`).replace(/ ([▾→])<\/div>/, ROW_ONE() ? "&nbsp;$1</div>" : " $1</div>")).join("");   // R155: the ▾ or → stays on its last word's line
   }).join("")
     + (dhCleanN ? `<div class="kpi dh-clean-toggle" id="dh-clean-toggle" role="button" tabindex="0" aria-expanded="false" data-n="${dhCleanN}" title="${dhCleanN} data-quality check${dhCleanN === 1 ? " has" : "s have"} nothing to fix, so ${dhCleanN === 1 ? "its tile is" : "their tiles are"} folded away. Click to show ${dhCleanN === 1 ? "it" : "them"} — the counts are unchanged, and the informational lists (documents, shared addresses, vulnerable, suppressed) are never folded."><div class="lbl" id="dh-clean-toggle-lbl">✓ ${dhCleanN} check${dhCleanN === 1 ? "" : "s"} clean ▸</div></div>` : "");
 
